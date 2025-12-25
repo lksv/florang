@@ -7,6 +7,7 @@ interface Message {
   text: string
   timestamp: Date
   isPartial?: boolean
+  order: number  // For maintaining correct order
 }
 
 interface Topic {
@@ -33,6 +34,8 @@ function App() {
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
   const audioElementRef = useRef<HTMLAudioElement | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const itemOrderRef = useRef<Map<string, number>>(new Map())  // Track item order
+  const orderCounterRef = useRef(0)
 
   // Scroll to bottom when messages change
   useEffect(() => {
@@ -61,6 +64,15 @@ function App() {
           console.log('Session updated')
           break
 
+        case 'conversation.item.created':
+          // Track the order of items as they're created
+          if (data.item?.id) {
+            orderCounterRef.current += 1
+            itemOrderRef.current.set(data.item.id, orderCounterRef.current)
+            console.log('Item created with order:', data.item.id, orderCounterRef.current)
+          }
+          break
+
         case 'conversation.item.input_audio_transcription.delta':
           // Partial transcription of user speech
           setCurrentUserText(prev => prev + (data.delta || ''))
@@ -69,13 +81,25 @@ function App() {
         case 'conversation.item.input_audio_transcription.completed':
           // Final transcription of user speech
           if (data.transcript) {
+            const itemId = data.item_id || Date.now().toString()
+            const order = itemOrderRef.current.get(itemId) || orderCounterRef.current
             const userMessage: Message = {
-              id: data.item_id || Date.now().toString(),
+              id: itemId,
               role: 'user',
               text: data.transcript,
-              timestamp: new Date()
+              timestamp: new Date(),
+              order
             }
-            setMessages(prev => [...prev, userMessage])
+            setMessages(prev => {
+              // Check if message already exists (update it) or add new
+              const existingIndex = prev.findIndex(m => m.id === itemId)
+              if (existingIndex >= 0) {
+                const updated = [...prev]
+                updated[existingIndex] = userMessage
+                return updated.sort((a, b) => a.order - b.order)
+              }
+              return [...prev, userMessage].sort((a, b) => a.order - b.order)
+            })
             setCurrentUserText('')
           }
           break
@@ -88,29 +112,66 @@ function App() {
         case 'response.audio_transcript.done':
           // Final transcript of assistant response
           if (data.transcript) {
+            const itemId = data.item_id || Date.now().toString()
+            const order = itemOrderRef.current.get(itemId) || orderCounterRef.current
             const assistantMessage: Message = {
-              id: data.item_id || Date.now().toString(),
+              id: itemId,
               role: 'assistant',
               text: data.transcript,
-              timestamp: new Date()
+              timestamp: new Date(),
+              order
             }
-            setMessages(prev => [...prev, assistantMessage])
+            setMessages(prev => {
+              const existingIndex = prev.findIndex(m => m.id === itemId)
+              if (existingIndex >= 0) {
+                const updated = [...prev]
+                updated[existingIndex] = assistantMessage
+                return updated.sort((a, b) => a.order - b.order)
+              }
+              return [...prev, assistantMessage].sort((a, b) => a.order - b.order)
+            })
             setCurrentAssistantText('')
           }
           break
 
         case 'response.done':
           // Response completed
+          console.log('Response done:', {
+            status: data.response?.status,
+            status_details: data.response?.status_details,
+            output: data.response?.output,
+            usage: data.response?.usage
+          })
+          if (data.response?.status === 'failed') {
+            console.error('Response failed:', data.response?.status_details)
+            setError(`Response failed: ${JSON.stringify(data.response?.status_details)}`)
+          }
           if (currentAssistantText) {
+            orderCounterRef.current += 1
             const assistantMessage: Message = {
               id: Date.now().toString(),
               role: 'assistant',
               text: currentAssistantText,
-              timestamp: new Date()
+              timestamp: new Date(),
+              order: orderCounterRef.current
             }
-            setMessages(prev => [...prev, assistantMessage])
+            setMessages(prev => [...prev, assistantMessage].sort((a, b) => a.order - b.order))
             setCurrentAssistantText('')
           }
+          break
+
+        case 'conversation.item.input_audio_transcription.failed':
+          console.error('Transcription failed:', data.error)
+          setError(`Transcription failed: ${data.error?.message || 'Unknown error'}`)
+          break
+
+        case 'response.output_item.added':
+          console.log('Response item added:', data.item)
+          break
+
+        case 'response.audio.delta':
+          // Audio is being streamed - this is good
+          console.log('Audio delta received, bytes:', data.delta?.length || 0)
           break
 
         case 'error':
@@ -120,7 +181,7 @@ function App() {
 
         default:
           // Log other events for debugging
-          if (data.type?.includes('error')) {
+          if (data.type?.includes('error') || data.type?.includes('failed')) {
             console.error('Error event:', data)
           }
       }
@@ -160,8 +221,22 @@ function App() {
 
       // Handle incoming audio track
       pc.ontrack = (event) => {
-        console.log('Received audio track')
+        console.log('Received audio track:', event.track.kind, event.streams[0])
         audioEl.srcObject = event.streams[0]
+
+        // Debug audio playback
+        audioEl.onplay = () => console.log('Audio started playing')
+        audioEl.onpause = () => console.log('Audio paused')
+        audioEl.onerror = (e) => console.error('Audio error:', e)
+        audioEl.onloadeddata = () => console.log('Audio data loaded')
+      }
+
+      // Debug connection state
+      pc.onconnectionstatechange = () => {
+        console.log('Connection state:', pc.connectionState)
+      }
+      pc.oniceconnectionstatechange = () => {
+        console.log('ICE connection state:', pc.iceConnectionState)
       }
 
       // 4. Add local audio track (microphone)
@@ -180,6 +255,7 @@ function App() {
         dc.send(JSON.stringify({
           type: 'session.update',
           session: {
+            modalities: ['text', 'audio'],
             instructions: session_config.instructions,
             voice: session_config.voice || 'shimmer',
             input_audio_transcription: session_config.input_audio_transcription || {
@@ -193,6 +269,28 @@ function App() {
             }
           }
         }))
+
+        // Trigger initial greeting from the tutor
+        setTimeout(() => {
+          console.log('Triggering initial greeting...')
+          dc.send(JSON.stringify({
+            type: 'conversation.item.create',
+            item: {
+              type: 'message',
+              role: 'user',
+              content: [{
+                type: 'input_text',
+                text: 'Hello! Please greet me and introduce yourself as my English tutor.'
+              }]
+            }
+          }))
+          // Then trigger the response
+          setTimeout(() => {
+            dc.send(JSON.stringify({
+              type: 'response.create'
+            }))
+          }, 100)
+        }, 500)
       }
 
       dc.onmessage = handleServerEvent
@@ -252,6 +350,9 @@ function App() {
       audioElementRef.current.srcObject = null
       audioElementRef.current = null
     }
+    // Reset order tracking
+    itemOrderRef.current.clear()
+    orderCounterRef.current = 0
     setIsConnected(false)
     setCurrentUserText('')
     setCurrentAssistantText('')

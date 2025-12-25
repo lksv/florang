@@ -18,6 +18,10 @@ dist-ssr
 .env.development.local
 .env.production.local
 
+# Test artifacts
+playwright-report/
+test-results/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

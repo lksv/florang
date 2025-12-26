@@ -1,5 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 
+// Maximum recording time before auto-stop (30 seconds)
+const MAX_RECORDING_TIME = 30000
+
 export interface UsePTTOptions {
   isConnectedRef: React.MutableRefObject<boolean>
   dataChannelRef: React.MutableRefObject<RTCDataChannel | null>
@@ -10,6 +13,26 @@ export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef }: 
   const [inputMode, setInputMode] = useState<'vad' | 'ptt'>('ptt') // Default to push-to-talk
   const [isPttPressed, setIsPttPressed] = useState(false)
   const isResponseActiveRef = useRef(false) // Track if AI is currently responding
+  const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const handlePttMouseUp = useCallback(() => {
+    if (!isConnectedRef.current || !dataChannelRef.current) return
+
+    const dataChannel = dataChannelRef.current
+
+    // Clear timeout if recording stopped manually
+    if (recordingTimeoutRef.current) {
+      clearTimeout(recordingTimeoutRef.current)
+      recordingTimeoutRef.current = null
+    }
+
+    // Commit the audio buffer and trigger response
+    dataChannel.send(JSON.stringify({ type: 'input_audio_buffer.commit' }))
+    dataChannel.send(JSON.stringify({ type: 'response.create' }))
+
+    setIsPttPressed(false)
+    console.log('PTT: Recording stopped, sent to AI')
+  }, [isConnectedRef, dataChannelRef])
 
   const handlePttMouseDown = useCallback(() => {
     if (!isConnectedRef.current || !dataChannelRef.current) return
@@ -26,25 +49,27 @@ export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef }: 
     // Clear input buffer before recording
     dataChannel.send(JSON.stringify({ type: 'input_audio_buffer.clear' }))
 
+    // Set timeout to auto-stop recording after 30 seconds
+    recordingTimeoutRef.current = setTimeout(() => {
+      console.log('PTT: Auto-stopped after 30-second timeout')
+      handlePttMouseUp()
+    }, MAX_RECORDING_TIME)
+
     setIsPttPressed(true)
     console.log('PTT: Recording started')
-  }, [isConnectedRef, dataChannelRef])
-
-  const handlePttMouseUp = useCallback(() => {
-    if (!isConnectedRef.current || !dataChannelRef.current) return
-
-    const dataChannel = dataChannelRef.current
-
-    // Commit the audio buffer and trigger response
-    dataChannel.send(JSON.stringify({ type: 'input_audio_buffer.commit' }))
-    dataChannel.send(JSON.stringify({ type: 'response.create' }))
-
-    setIsPttPressed(false)
-    console.log('PTT: Recording stopped, sent to AI')
-  }, [isConnectedRef, dataChannelRef])
+  }, [isConnectedRef, dataChannelRef, handlePttMouseUp])
 
   const setResponseActive = useCallback((active: boolean) => {
     isResponseActiveRef.current = active
+  }, [])
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (recordingTimeoutRef.current) {
+        clearTimeout(recordingTimeoutRef.current)
+      }
+    }
   }, [])
 
   // Keyboard support for PTT (Space bar)

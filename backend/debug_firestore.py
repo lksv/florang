@@ -482,6 +482,55 @@ def set_password(email: str, password: str):
         print(f"❌ ERROR: {e}")
 
 
+def list_users_approval(limit: int = 20):
+    """List Firebase Authentication users with approval status"""
+    # Initialize Firebase if not already done
+    get_firestore_client()
+    db = firestore.client()
+
+    print(f"\n{'='*80}")
+    print(f"FIREBASE AUTH USERS WITH APPROVAL STATUS (limit: {limit})")
+    print(f"{'='*80}\n")
+
+    # List users
+    page = auth.list_users(max_results=limit)
+    count = 0
+
+    for user in page.users:
+        count += 1
+        # Check Firestore for approval status
+        user_doc = db.collection('users').document(user.uid).get()
+        approved = user_doc.to_dict().get('approved', False) if user_doc.exists else False
+
+        print(f"UID: {user.uid}")
+        print(f"  Email: {user.email or 'N/A'}")
+        print(f"  Approved: {approved}")
+        print()
+
+    if count == 0:
+        print("No users found.")
+    else:
+        print(f"Total: {count} user(s)")
+
+
+def set_approved(user_id: str, approved: bool):
+    """Set approved field for a user in Firestore"""
+    # Initialize Firebase if not already done
+    get_firestore_client()
+    db = firestore.client()
+
+    print(f"\n{'='*80}")
+    print(f"SETTING APPROVED: {user_id} -> {approved}")
+    print(f"{'='*80}\n")
+
+    try:
+        user_ref = db.collection('users').document(user_id)
+        user_ref.update({'approved': approved})
+        print(f"✅ Successfully set approved={approved} for user {user_id}")
+    except Exception as e:
+        print(f"❌ ERROR: {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Debug Firestore conversations and vocabulary',
@@ -501,6 +550,8 @@ Examples:
   uv run python debug_firestore.py create-user test@example.com password123
   uv run python debug_firestore.py verify-user test@example.com password123
   uv run python debug_firestore.py set-password test@example.com newpassword123
+  uv run python debug_firestore.py list-users-approval
+  uv run python debug_firestore.py set-approved USER_ID true
         """
     )
 
@@ -545,6 +596,15 @@ Examples:
     set_password_parser.add_argument('email', help='User email')
     set_password_parser.add_argument('password', help='New password')
 
+    # list-users-approval command
+    list_approval_parser = subparsers.add_parser('list-users-approval', help='List Firebase Auth users with approval status')
+    list_approval_parser.add_argument('--limit', type=int, default=20, help='Maximum number of users to show')
+
+    # set-approved command
+    set_approved_parser = subparsers.add_parser('set-approved', help='Set user approval status')
+    set_approved_parser.add_argument('user_id', help='User ID')
+    set_approved_parser.add_argument('approved', type=str, help='Approved status (true/false)')
+
     args = parser.parse_args()
 
     if args.command == 'list':
@@ -565,6 +625,10 @@ Examples:
         verify_user(args.email, args.password)
     elif args.command == 'set-password':
         set_password(args.email, args.password)
+    elif args.command == 'list-users-approval':
+        list_users_approval(args.limit)
+    elif args.command == 'set-approved':
+        set_approved(args.user_id, args.approved.lower() == 'true')
     else:
         parser.print_help()
         sys.exit(1)

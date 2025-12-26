@@ -10,7 +10,7 @@ from typing import Annotated, Optional
 import httpx
 import yaml
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from firebase_admin import firestore
 from pydantic import BaseModel
@@ -326,8 +326,17 @@ async def create_session(
     """
     if not OPENAI_API_KEY:
         raise HTTPException(
-            status_code=500, 
+            status_code=500,
             detail="OPENAI_API_KEY not configured on server"
+        )
+
+    # Check if user is approved
+    db = firestore.client()
+    user_doc = db.collection('users').document(current_user.uid).get()
+    if not user_doc.exists or not user_doc.to_dict().get('approved', False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User not approved for sessions. Please contact administrator."
         )
     
     # Generate ephemeral key from OpenAI

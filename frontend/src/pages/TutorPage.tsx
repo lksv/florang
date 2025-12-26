@@ -892,144 +892,177 @@ export default function TutorPage() {
       </header>
 
       <main className="main">
-        <div className="topic-selector">
-          <label htmlFor="topic">Choose a topic:</label>
-          <select
-            id="topic"
-            value={selectedTopic}
-            onChange={(e) => setSelectedTopic(e.target.value)}
-            disabled={isConnected}
-          >
-            {topics.map(topic => (
-              <option key={topic.id} value={topic.id}>
-                {topic.name} - {topic.description}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {!isConnected && (
-          <div className="mode-toggle">
-            <label>Input Mode:</label>
-            <div className="toggle-buttons">
-              <button
-                className={inputMode === 'ptt' ? 'active' : ''}
-                onClick={() => setInputMode('ptt')}
-                disabled={isConnecting}
-              >
-                🎤 Push-to-Talk
-              </button>
-              <button
-                className={inputMode === 'vad' ? 'active' : ''}
-                onClick={() => setInputMode('vad')}
-                disabled={isConnecting}
-              >
-                🔊 Voice Detection
-              </button>
-            </div>
-            <p className="help-text">
-              {inputMode === 'ptt'
-                ? '📌 Hold the button below to speak (like a walkie-talkie)'
-                : '📌 The tutor will automatically detect when you start and stop speaking'}
-            </p>
-          </div>
-        )}
-
-        <div className="controls">
-          {!isConnected ? (
-            <button onClick={connect} disabled={isConnecting} className="connect-btn">
-              {isConnecting ? 'Connecting...' : 'Start Conversation'}
-            </button>
-          ) : (
-            <>
-              {inputMode === 'ptt' && (
-                <button
-                  className={`ptt-button ${isPttPressed ? 'recording' : ''}`}
-                  onMouseDown={handlePttMouseDown}
-                  onMouseUp={handlePttMouseUp}
-                  onMouseLeave={() => isPttPressed && handlePttMouseUp()}
-                  onTouchStart={(e) => { e.preventDefault(); handlePttMouseDown(); }}
-                  onTouchEnd={(e) => { e.preventDefault(); handlePttMouseUp(); }}
-                >
-                  <div className="ptt-icon">
-                    {isPttPressed ? '🔴' : '🎤'}
-                  </div>
-                  <div className="ptt-text">
-                    {isPttPressed ? 'Recording...' : 'Hold to Speak'}
-                  </div>
-                  <div className="ptt-hint">(or hold Space bar)</div>
-                </button>
-              )}
-
-              <button onClick={disconnect} className="disconnect-btn">
-                End Conversation
-              </button>
-            </>
-          )}
-        </div>
-
         {error && <div className="error">{error}</div>}
 
-        <div className={`status ${isConnected ? 'connected' : 'disconnected'}`}>
-          {isConnected ? 'Connected - Start speaking!' : 'Not connected'}
-        </div>
-
-        <div className="conversation">
-          {messages.map((msg) => (
-            <div key={msg.id} className={`message ${msg.role}`}>
-              <div className="message-header">
-                {msg.role === 'user' ? 'You' : 'Tutor'}
+        <div className="studio-grid">
+          <section className="setup-panel">
+            <div className="panel-card topic-card">
+              <div className="panel-title">Topic</div>
+              <div className="topic-selector">
+                <label htmlFor="topic">Choose a topic</label>
+                <select
+                  id="topic"
+                  value={selectedTopic}
+                  onChange={(e) => setSelectedTopic(e.target.value)}
+                  disabled={isConnected}
+                >
+                  {topics.map(topic => (
+                    <option key={topic.id} value={topic.id}>
+                      {topic.name} - {topic.description}
+                    </option>
+                  ))}
+                </select>
               </div>
-              {msg.role === 'user' && msg.modelTranscript ? (
-                <div className="transcripts-inline">
-                  <div className="transcript-item">
-                    <div className="transcript-label-inline">📝 Whisper:</div>
-                    <div className="message-text">{msg.text}</div>
+            </div>
+
+            {!isConnected && (
+              <div className="panel-card mode-card">
+                <div className="panel-title">Input Mode</div>
+                <div className="mode-primary">
+                  <button
+                    className={`mode-chip ${inputMode === 'ptt' ? 'active' : ''}`}
+                    onClick={() => setInputMode('ptt')}
+                    disabled={isConnecting}
+                  >
+                    🎤 Hold-to-talk
+                  </button>
+                  <span className="mode-tag">Default</span>
+                </div>
+                <button
+                  className={`mode-link ${inputMode === 'vad' ? 'active' : ''}`}
+                  onClick={() => setInputMode(inputMode === 'vad' ? 'ptt' : 'vad')}
+                  disabled={isConnecting}
+                >
+                  {inputMode === 'vad' ? 'Disable voice detection' : 'Enable voice detection'}
+                </button>
+                <p className="mode-hint">
+                  {inputMode === 'vad'
+                    ? 'Hands-free mode works best in a quiet room.'
+                    : 'Push-to-talk keeps audio clean. Hold Space to speak.'}
+                </p>
+              </div>
+            )}
+
+            <div className="panel-card session-card">
+              <div className={`status-pill ${isConnected ? 'connected' : 'disconnected'}`}>
+                {isConnected ? 'Live session' : 'Not connected'}
+              </div>
+              <p className="status-text">
+                {isConnected
+                  ? 'You are connected. Speak when you are ready.'
+                  : 'Pick a topic and start a new session.'}
+              </p>
+              <div className="session-actions">
+                {!isConnected ? (
+                  <button onClick={connect} disabled={isConnecting} className="connect-btn">
+                    {isConnecting ? 'Connecting...' : 'Start Conversation'}
+                  </button>
+                ) : (
+                  <div className="session-live-note">Session running.</div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="chat-panel">
+            <div className="conversation">
+              {messages.map((msg) => (
+                <div key={msg.id} className={`message ${msg.role}`}>
+                  <div className="message-header">
+                    {msg.role === 'user' ? 'You' : 'Tutor'}
                   </div>
-                  <div className="transcript-item">
-                    <div className="transcript-label-inline">
-                      🤖 AI ({msg.confidence || 'high'}):
-                    </div>
-                    <div className="message-text">{msg.modelTranscript}</div>
-                    {msg.pronunciationNotes && (
-                      <div className="pronunciation-note-inline">
-                        💡 {typeof msg.pronunciationNotes === 'string'
-                          ? msg.pronunciationNotes
-                          : JSON.stringify(msg.pronunciationNotes)}
+                  {msg.role === 'user' && msg.modelTranscript ? (
+                    <div className="transcripts-inline">
+                      <div className="transcript-item">
+                        <div className="transcript-label-inline">📝 Whisper:</div>
+                        <div className="message-text">{msg.text}</div>
                       </div>
-                    )}
+                      <div className="transcript-item">
+                        <div className="transcript-label-inline">
+                          🤖 AI ({msg.confidence || 'high'}):
+                        </div>
+                        <div className="message-text">{msg.modelTranscript}</div>
+                        {msg.pronunciationNotes && (
+                          <div className="pronunciation-note-inline">
+                            💡 {typeof msg.pronunciationNotes === 'string'
+                              ? msg.pronunciationNotes
+                              : JSON.stringify(msg.pronunciationNotes)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="message-text">{msg.text}</div>
+                  )}
+                </div>
+              ))}
+
+              {currentUserText && (
+                <div className="message user partial">
+                  <div className="message-header">You (speaking...)</div>
+                  <div className="message-text">{currentUserText}</div>
+                </div>
+              )}
+
+              {pendingToolCallCount > 0 && (
+                <div className="message user pending-transcript">
+                  <div className="message-header">AI heard you...</div>
+                  <div className="message-text pending-text">
+                    Waiting for speech recognition to complete...
                   </div>
                 </div>
+              )}
+
+              {currentAssistantText && (
+                <div className="message assistant partial">
+                  <div className="message-header">Tutor (speaking...)</div>
+                  <div className="message-text">{currentAssistantText}</div>
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
+
+            <div className={`talk-dock ${isConnected ? 'connected' : 'disconnected'}`}>
+              {isConnected ? (
+                <>
+                  {inputMode === 'ptt' ? (
+                    <button
+                      className={`ptt-button ${isPttPressed ? 'recording' : ''}`}
+                      onMouseDown={handlePttMouseDown}
+                      onMouseUp={handlePttMouseUp}
+                      onMouseLeave={() => isPttPressed && handlePttMouseUp()}
+                      onTouchStart={(e) => { e.preventDefault(); handlePttMouseDown(); }}
+                      onTouchEnd={(e) => { e.preventDefault(); handlePttMouseUp(); }}
+                    >
+                      <div className="ptt-icon">
+                        {isPttPressed ? '🔴' : '🎙️'}
+                      </div>
+                      <div className="ptt-text">
+                        {isPttPressed ? 'Recording...' : 'Hold to Speak'}
+                      </div>
+                      <div className="ptt-hint">Hold Space</div>
+                    </button>
+                  ) : (
+                    <div className="vad-orb">
+                      <span className="vad-pulse" />
+                      <div>
+                        <div className="vad-title">Auto-detect on</div>
+                        <div className="vad-subtitle">Speak naturally. We are listening.</div>
+                      </div>
+                    </div>
+                  )}
+                  <button onClick={disconnect} className="dock-end">
+                    End
+                  </button>
+                </>
               ) : (
-                <div className="message-text">{msg.text}</div>
+                <div className="dock-idle">
+                  Select a topic and start a conversation to see the live transcript.
+                </div>
               )}
             </div>
-          ))}
-
-          {currentUserText && (
-            <div className="message user partial">
-              <div className="message-header">You (speaking...)</div>
-              <div className="message-text">{currentUserText}</div>
-            </div>
-          )}
-
-          {pendingToolCallCount > 0 && (
-            <div className="message user pending-transcript">
-              <div className="message-header">AI heard you...</div>
-              <div className="message-text pending-text">
-                Waiting for speech recognition to complete...
-              </div>
-            </div>
-          )}
-
-          {currentAssistantText && (
-            <div className="message assistant partial">
-              <div className="message-header">Tutor (speaking...)</div>
-              <div className="message-text">{currentAssistantText}</div>
-            </div>
-          )}
-
-          <div ref={messagesEndRef} />
+          </section>
         </div>
 
         {isConnected && (

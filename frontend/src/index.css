@@ -1,5 +1,19 @@
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+  --font-sans: 'Trebuchet MS', 'Lucida Sans Unicode', 'Lucida Grande', Verdana, sans-serif;
+  --font-serif: 'Georgia', 'Palatino Linotype', 'Book Antiqua', serif;
+  --ink: #1f2b2a;
+  --ink-soft: #4e615b;
+  --accent: #e56b4c;
+  --accent-2: #2f7f6f;
+  --accent-2-dark: #1e5c50;
+  --surface: #fffdf7;
+  --surface-alt: #f6efe3;
+  --surface-muted: #f4f6f1;
+  --border: #eadfce;
+  --shadow-lg: 0 24px 60px rgba(32, 37, 34, 0.18);
+  --shadow-md: 0 14px 30px rgba(32, 37, 34, 0.12);
+  --shadow-sm: 0 8px 18px rgba(32, 37, 34, 0.1);
+  font-family: var(--font-sans);
   line-height: 1.5;
   font-weight: 400;
 }
@@ -8,6 +22,12 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  color: var(--ink);
+  background:
+    radial-gradient(1200px 800px at 10% -10%, #ffe9c9 0%, transparent 60%),
+    radial-gradient(900px 700px at 90% 0%, #d6f0ff 0%, transparent 55%),
+    linear-gradient(180deg, #f7f2ea 0%, #f0f5ee 55%, #e8edf4 100%);
+  background-attachment: fixed;
 }
 
 #root {

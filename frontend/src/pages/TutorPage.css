@@ -38,6 +38,23 @@
   opacity: 0.9;
 }
 
+.history-link {
+  padding: 8px 16px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  border: 2px solid rgba(255, 255, 255, 0.8);
+  border-radius: 8px;
+  background: transparent;
+  color: white;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.history-link:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: white;
+}
+
 .logout-btn {
   padding: 8px 16px;
   font-size: 0.9rem;

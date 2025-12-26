@@ -1,5 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
+import {
+  createConversation,
+  addMessage,
+  endConversation,
+} from '../services/conversationService'
 import './TutorPage.css'
 
 interface Message {
@@ -36,6 +42,8 @@ export default function TutorPage() {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const itemOrderRef = useRef<Map<string, number>>(new Map())
   const orderCounterRef = useRef(0)
+  const conversationIdRef = useRef<string | null>(null)
+  const savedMessageIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -46,6 +54,24 @@ export default function TutorPage() {
       .then(res => res.json())
       .then(data => setTopics(data.topics))
       .catch(err => console.error('Failed to fetch topics:', err))
+  }, [])
+
+  const saveMessage = useCallback(async (message: Message) => {
+    const conversationId = conversationIdRef.current
+    if (!conversationId) return
+    if (savedMessageIdsRef.current.has(message.id)) return
+
+    try {
+      await addMessage(conversationId, {
+        id: message.id,
+        role: message.role,
+        text: message.text,
+        order: message.order,
+      })
+      savedMessageIdsRef.current.add(message.id)
+    } catch (err) {
+      console.error('Failed to save message:', err)
+    }
   }, [])
 
   const handleServerEvent = useCallback((event: MessageEvent) => {
@@ -94,6 +120,7 @@ export default function TutorPage() {
               return [...prev, userMessage].sort((a, b) => a.order - b.order)
             })
             setCurrentUserText('')
+            saveMessage(userMessage)
           }
           break
 
@@ -122,6 +149,7 @@ export default function TutorPage() {
               return [...prev, assistantMessage].sort((a, b) => a.order - b.order)
             })
             setCurrentAssistantText('')
+            saveMessage(assistantMessage)
           }
           break
 
@@ -162,7 +190,7 @@ export default function TutorPage() {
     } catch (e) {
       console.error('Failed to parse server event:', e)
     }
-  }, [currentAssistantText])
+  }, [currentAssistantText, saveMessage])
 
   const connect = async () => {
     setIsConnecting(true)
@@ -269,6 +297,22 @@ export default function TutorPage() {
       const answerSdp = await sdpResponse.text()
       await pc.setRemoteDescription({ type: 'answer', sdp: answerSdp })
 
+      // Create conversation in Firestore
+      if (user?.uid) {
+        try {
+          const convId = await createConversation(
+            user.uid,
+            selectedTopic,
+            'beginner',
+            session_config.voice || 'shimmer'
+          )
+          conversationIdRef.current = convId
+          savedMessageIdsRef.current.clear()
+        } catch (err) {
+          console.error('Failed to create conversation:', err)
+        }
+      }
+
       setIsConnected(true)
     } catch (err) {
       console.error('Connection error:', err)
@@ -278,7 +322,18 @@ export default function TutorPage() {
     }
   }
 
-  const disconnect = () => {
+  const disconnect = async () => {
+    // End conversation in Firestore
+    if (conversationIdRef.current) {
+      try {
+        await endConversation(conversationIdRef.current, 'completed')
+      } catch (err) {
+        console.error('Failed to end conversation:', err)
+      }
+      conversationIdRef.current = null
+      savedMessageIdsRef.current.clear()
+    }
+
     if (dataChannelRef.current) {
       dataChannelRef.current.close()
       dataChannelRef.current = null
@@ -306,6 +361,7 @@ export default function TutorPage() {
           <p>Practice speaking English with AI</p>
         </div>
         <div className="header-right">
+          <Link to="/history" className="history-link">History</Link>
           <span className="user-email">{user?.email}</span>
           <button onClick={logout} className="logout-btn">Logout</button>
         </div>

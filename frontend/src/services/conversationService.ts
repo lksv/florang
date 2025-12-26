@@ -1,0 +1,173 @@
+import {
+  collection,
+  doc,
+  addDoc,
+  getDoc,
+  getDocs,
+  updateDoc,
+  query,
+  where,
+  orderBy,
+  limit,
+  serverTimestamp,
+  type Timestamp,
+} from 'firebase/firestore'
+import { db } from '../lib/firebase'
+
+export interface Conversation {
+  id: string
+  userId: string
+  startedAt: Timestamp
+  endedAt: Timestamp | null
+  durationMs: number | null
+  topic: string
+  difficulty: string
+  voice: string
+  messageCount: number
+  userMessageCount: number
+  assistantMessageCount: number
+  status: 'active' | 'completed' | 'error'
+  errorMessage: string | null
+}
+
+export interface ConversationMessage {
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+  timestamp: Timestamp
+  order: number
+}
+
+export async function createConversation(
+  userId: string,
+  topic: string,
+  difficulty: string,
+  voice: string = 'shimmer'
+): Promise<string> {
+  const conversationsRef = collection(db, 'conversations')
+
+  const newConversation = {
+    userId,
+    startedAt: serverTimestamp(),
+    endedAt: null,
+    durationMs: null,
+    topic,
+    difficulty,
+    voice,
+    messageCount: 0,
+    userMessageCount: 0,
+    assistantMessageCount: 0,
+    status: 'active' as const,
+    errorMessage: null,
+  }
+
+  const docRef = await addDoc(conversationsRef, newConversation)
+  return docRef.id
+}
+
+export async function addMessage(
+  conversationId: string,
+  message: {
+    id: string
+    role: 'user' | 'assistant'
+    text: string
+    order: number
+  }
+): Promise<void> {
+  const messagesRef = collection(db, 'conversations', conversationId, 'messages')
+
+  await addDoc(messagesRef, {
+    id: message.id,
+    role: message.role,
+    text: message.text,
+    timestamp: serverTimestamp(),
+    order: message.order,
+  })
+
+  // Update conversation message counts
+  const conversationRef = doc(db, 'conversations', conversationId)
+  const conversationSnap = await getDoc(conversationRef)
+
+  if (conversationSnap.exists()) {
+    const data = conversationSnap.data()
+    await updateDoc(conversationRef, {
+      messageCount: (data.messageCount || 0) + 1,
+      userMessageCount: message.role === 'user'
+        ? (data.userMessageCount || 0) + 1
+        : data.userMessageCount || 0,
+      assistantMessageCount: message.role === 'assistant'
+        ? (data.assistantMessageCount || 0) + 1
+        : data.assistantMessageCount || 0,
+    })
+  }
+}
+
+export async function endConversation(
+  conversationId: string,
+  status: 'completed' | 'error' = 'completed',
+  errorMessage: string | null = null
+): Promise<void> {
+  const conversationRef = doc(db, 'conversations', conversationId)
+  const conversationSnap = await getDoc(conversationRef)
+
+  if (conversationSnap.exists()) {
+    const data = conversationSnap.data()
+    const startedAt = data.startedAt?.toDate?.() || new Date()
+    const endedAt = new Date()
+    const durationMs = endedAt.getTime() - startedAt.getTime()
+
+    await updateDoc(conversationRef, {
+      endedAt: serverTimestamp(),
+      durationMs,
+      status,
+      errorMessage,
+    })
+  }
+}
+
+export async function getUserConversations(
+  userId: string,
+  maxResults: number = 20
+): Promise<Conversation[]> {
+  const conversationsRef = collection(db, 'conversations')
+  const q = query(
+    conversationsRef,
+    where('userId', '==', userId),
+    orderBy('startedAt', 'desc'),
+    limit(maxResults)
+  )
+
+  const snapshot = await getDocs(q)
+  return snapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data(),
+  } as Conversation))
+}
+
+export async function getConversationMessages(
+  conversationId: string
+): Promise<ConversationMessage[]> {
+  const messagesRef = collection(db, 'conversations', conversationId, 'messages')
+  const q = query(messagesRef, orderBy('order', 'asc'))
+
+  const snapshot = await getDocs(q)
+  return snapshot.docs.map(doc => ({
+    ...doc.data(),
+  } as ConversationMessage))
+}
+
+export async function getConversation(
+  conversationId: string
+): Promise<Conversation | null> {
+  const conversationRef = doc(db, 'conversations', conversationId)
+  const conversationSnap = await getDoc(conversationRef)
+
+  if (!conversationSnap.exists()) {
+    return null
+  }
+
+  return {
+    id: conversationSnap.id,
+    ...conversationSnap.data(),
+  } as Conversation
+}

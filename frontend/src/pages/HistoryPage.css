@@ -342,6 +342,64 @@
   font-size: 0.9rem;
 }
 
+/* Transcript Comparison Styles */
+.transcripts-comparison {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.5rem;
+}
+
+.transcript-column {
+  flex: 1;
+  padding: 0.75rem;
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 4px;
+}
+
+.transcript-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+  color: #666;
+}
+
+.confidence-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 0.75rem;
+  margin-left: 0.5rem;
+  font-weight: normal;
+}
+
+.confidence-badge.high {
+  background: #4caf50;
+  color: white;
+}
+
+.confidence-badge.medium {
+  background: #ff9800;
+  color: white;
+}
+
+.confidence-badge.low {
+  background: #f44336;
+  color: white;
+}
+
+.transcript-text {
+  line-height: 1.5;
+}
+
+.pronunciation-notes {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  background: rgba(255, 193, 7, 0.1);
+  border-left: 3px solid #ffc107;
+  font-size: 0.9rem;
+  font-style: italic;
+}
+
 /* Responsive */
 @media (max-width: 600px) {
   .history-page {

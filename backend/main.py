@@ -403,6 +403,31 @@ async def create_session(
                 "required": ["vocabId", "quality"],
                 "additionalProperties": False
             }
+        },
+        {
+            "type": "function",
+            "name": "transcribe_user_speech",
+            "description": "Record your understanding of what the student just said. Call this IMMEDIATELY after the student finishes speaking.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "understood_text": {
+                        "type": "string",
+                        "description": "What you understood the student said"
+                    },
+                    "confidence": {
+                        "type": "string",
+                        "enum": ["high", "medium", "low"],
+                        "description": "Your confidence in understanding"
+                    },
+                    "pronunciation_notes": {
+                        "type": ["string", "null"],
+                        "description": "Optional notes about pronunciation issues"
+                    }
+                },
+                "required": ["understood_text", "confidence"],
+                "additionalProperties": False
+            }
         }
     ]
 

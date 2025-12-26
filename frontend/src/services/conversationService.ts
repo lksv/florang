@@ -34,6 +34,9 @@ export interface ConversationMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
+  modelTranscript?: string  // Model's understanding of what student said
+  confidence?: string        // Confidence level (high/medium/low)
+  pronunciationNotes?: string // Optional pronunciation observations
   rawText?: string  // Original text with VOCAB_DETECTED markers (for debugging)
   timestamp: Timestamp
   order: number
@@ -83,6 +86,9 @@ export async function addMessage(
     role: 'user' | 'assistant'
     text: string
     rawText?: string
+    modelTranscript?: string
+    confidence?: string
+    pronunciationNotes?: string
     order: number
   }
 ): Promise<void> {
@@ -93,6 +99,9 @@ export async function addMessage(
     role: message.role,
     text: message.text,
     ...(message.rawText && { rawText: message.rawText }),
+    ...(message.modelTranscript && { modelTranscript: message.modelTranscript }),
+    ...(message.confidence && { confidence: message.confidence }),
+    ...(message.pronunciationNotes && { pronunciationNotes: message.pronunciationNotes }),
     timestamp: serverTimestamp(),
     order: message.order,
   })
@@ -113,6 +122,43 @@ export async function addMessage(
         : data.assistantMessageCount || 0,
     })
   }
+}
+
+export async function updateMessage(
+  conversationId: string,
+  messageId: string,
+  updates: {
+    modelTranscript?: string
+    confidence?: string
+    pronunciationNotes?: string
+  },
+  retries = 5
+): Promise<void> {
+  const messagesRef = collection(db, 'conversations', conversationId, 'messages')
+  const q = query(messagesRef, where('id', '==', messageId))
+
+  // Retry logic - message might not be saved yet (race condition)
+  for (let attempt = 0; attempt < retries; attempt++) {
+    const snapshot = await getDocs(q)
+
+    if (!snapshot.empty) {
+      // Filter out undefined values - Firestore doesn't accept them
+      const cleanUpdates = Object.fromEntries(
+        Object.entries(updates).filter(([_, value]) => value !== undefined)
+      )
+
+      const docRef = snapshot.docs[0].ref
+      await updateDoc(docRef, cleanUpdates)
+      return
+    }
+
+    // Wait before retry (exponential backoff: 100ms, 200ms, 400ms, 800ms, 1600ms)
+    if (attempt < retries - 1) {
+      await new Promise(resolve => setTimeout(resolve, 100 * Math.pow(2, attempt)))
+    }
+  }
+
+  throw new Error(`Message not found after ${retries} retries: ${messageId}`)
 }
 
 export async function endConversation(

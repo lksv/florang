@@ -273,6 +273,31 @@
   background: #f5f5f5;
 }
 
+.message.pending-transcript {
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.message.pending-transcript .message-header {
+  color: #ff9800;
+}
+
+.message.pending-transcript .message-text {
+  background: linear-gradient(135deg, #ffe0b2 0%, #ffcc80 100%);
+  color: #e65100;
+  margin-left: 20%;
+  border-bottom-right-radius: 5px;
+  font-style: italic;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
 .instructions {
   background: #fff8e1;
   border: 1px solid #ffecb3;
@@ -350,4 +375,34 @@
   .message.assistant .message-text {
     margin-right: 10%;
   }
+}
+
+/* Inline transcript comparison */
+.transcripts-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.transcript-item {
+  padding: 0.5rem;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.5);
+}
+
+.transcript-label-inline {
+  font-size: 0.75rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+  opacity: 0.8;
+}
+
+.pronunciation-note-inline {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  background: rgba(255, 193, 7, 0.15);
+  border-left: 3px solid #ffc107;
+  font-size: 0.85rem;
+  font-style: italic;
+  border-radius: 4px;
 }

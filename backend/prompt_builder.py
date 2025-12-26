@@ -171,8 +171,22 @@ Call when student:
 - Has grammar error
 
 ## report_vocabulary_review
-Call when student uses a word from the vocabulary mission above.
-Parameters: vocabId, quality (0-5)""")
+Call ONLY when student successfully uses a word from the "VOCABULARY TO PRACTICE" section above.
+Parameters: vocabId (use the exact ID from the vocabulary list), quality (0-5)
+IMPORTANT: Do NOT call this if there are no vocabulary items listed above!
+
+## transcribe_user_speech
+Call AFTER each user voice input (when they finish speaking).
+NEVER call this for your own messages or at conversation start.
+- understood_text: Your interpretation of what the student said
+- confidence: high/medium/low (how well you understood them)
+- pronunciation_notes: Optional SHORT text with pronunciation observations (max 1-2 sentences, NOT an object!)
+
+IMPORTANT: If you hear one continuous thought but receive multiple transcript fragments,
+call this tool ONCE with the complete understood meaning.
+Call this BEFORE giving your response to the student.
+
+CRITICAL: pronunciation_notes MUST be a simple string, not a JSON object!""")
 
 
 def _build_constraints(student: StudentProfile) -> str:

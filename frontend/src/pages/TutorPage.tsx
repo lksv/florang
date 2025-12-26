@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   createConversation,
   addMessage,
+  updateMessage,
   endConversation,
   addToolCall,
 } from '../services/conversationService'
@@ -26,6 +27,9 @@ interface Message {
   id: string
   role: 'user' | 'assistant'
   text: string
+  modelTranscript?: string
+  confidence?: 'high' | 'medium' | 'low'
+  pronunciationNotes?: string
   rawText?: string
   timestamp: Date
   isPartial?: boolean
@@ -52,6 +56,7 @@ export default function TutorPage() {
   const [topics, setTopics] = useState<Topic[]>([])
   const [vocabStats, setVocabStats] = useState<VocabularyStats | null>(null)
   const [_detectedVocabCount, setDetectedVocabCount] = useState(0)
+  const [pendingToolCallCount, setPendingToolCallCount] = useState(0)
 
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
@@ -62,6 +67,19 @@ export default function TutorPage() {
   const conversationIdRef = useRef<string | null>(null)
   const savedMessageIdsRef = useRef<Set<string>>(new Set())
   const vocabReviewItemsRef = useRef<VocabularyItem[]>([])
+  const pendingMessagesQueueRef = useRef<string[]>([]) // Queue of message IDs waiting for tool calls
+  const pendingTranscriptsRef = useRef<Map<string, {
+    timeout: NodeJS.Timeout,
+    itemId: string
+  }>>(new Map())
+  // Queue of tool calls that arrived before transcription (reverse order handling)
+  const pendingToolCallsRef = useRef<Array<{
+    args: {
+      understood_text: string
+      confidence: 'high' | 'medium' | 'low'
+      pronunciation_notes?: string
+    }
+  }>>([])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -110,6 +128,9 @@ export default function TutorPage() {
         role: message.role,
         text: message.text,
         rawText: message.rawText,
+        modelTranscript: message.modelTranscript,
+        confidence: message.confidence,
+        pronunciationNotes: message.pronunciationNotes,
         order: message.order,
       })
       savedMessageIdsRef.current.add(message.id)
@@ -214,16 +235,105 @@ export default function TutorPage() {
           const vocabId = args.vocabId as string
           const quality = args.quality as number
 
-          await submitReview(
-            user.uid,
-            vocabId,
-            quality,
-            0,
-            'conversation',
-            conversationIdRef.current || undefined
-          )
-          console.log('Recorded vocabulary review via function call:', vocabId, quality)
-          output = { success: true, message: 'Review recorded' } as typeof output
+          try {
+            await submitReview(
+              user.uid,
+              vocabId,
+              quality,
+              0,
+              'conversation',
+              conversationIdRef.current || undefined
+            )
+            console.log('Recorded vocabulary review via function call:', vocabId, quality)
+            output = { success: true, message: 'Review recorded' } as typeof output
+          } catch (err) {
+            console.warn('Vocabulary review failed (ID not found):', vocabId, err)
+            output = { success: false, error: 'Vocabulary item not found - please only review items from the vocabulary list above' } as typeof output
+          }
+        }
+      } else if (functionName === 'transcribe_user_speech') {
+        // Get the first pending message (FIFO)
+        const messageId = pendingMessagesQueueRef.current.shift()
+
+        console.log('Tool call received. Queue:', pendingMessagesQueueRef.current, 'Selected:', messageId)
+
+        if (!messageId) {
+          // Tool call arrived BEFORE transcription - store for later
+          console.log('transcribe_user_speech: No pending message yet, storing tool call for later')
+
+          // Convert pronunciation_notes to string if it's an object
+          let pronunciationNotes: string | undefined
+          if (args.pronunciation_notes) {
+            if (typeof args.pronunciation_notes === 'string') {
+              pronunciationNotes = args.pronunciation_notes
+            } else {
+              // AI sent an object instead of string - convert it
+              pronunciationNotes = JSON.stringify(args.pronunciation_notes)
+            }
+          }
+
+          pendingToolCallsRef.current.push({
+            args: {
+              understood_text: args.understood_text as string,
+              confidence: args.confidence as 'high' | 'medium' | 'low',
+              pronunciation_notes: pronunciationNotes
+            }
+          })
+          setPendingToolCallCount(pendingToolCallsRef.current.length)
+          output = { success: true, message: 'Stored for later application' } as typeof output
+        } else {
+          // Clear timeout
+          const pending = pendingTranscriptsRef.current.get(messageId)
+          if (pending) {
+            clearTimeout(pending.timeout)
+            pendingTranscriptsRef.current.delete(messageId)
+          }
+
+          // Convert pronunciation_notes to string if it's an object
+          let pronunciationNotes: string | undefined
+          if (args.pronunciation_notes) {
+            if (typeof args.pronunciation_notes === 'string') {
+              pronunciationNotes = args.pronunciation_notes
+            } else {
+              // AI sent an object instead of string - convert it
+              pronunciationNotes = JSON.stringify(args.pronunciation_notes)
+            }
+          }
+
+          // Update message in state
+          setMessages(prev => prev.map(msg =>
+            msg.id === messageId
+              ? {
+                  ...msg,
+                  modelTranscript: args.understood_text as string,
+                  confidence: args.confidence as 'high' | 'medium' | 'low',
+                  pronunciationNotes
+                }
+              : msg
+          ))
+
+          // Update in Firestore (with retry logic for race conditions)
+          if (conversationIdRef.current) {
+            try {
+              const updates: {
+                modelTranscript: string
+                confidence: string
+                pronunciationNotes?: string
+              } = {
+                modelTranscript: args.understood_text as string,
+                confidence: args.confidence as string,
+              }
+              if (pronunciationNotes) {
+                updates.pronunciationNotes = pronunciationNotes
+              }
+              await updateMessage(conversationIdRef.current, messageId, updates)
+              console.log('Updated message with model transcript:', messageId)
+            } catch (err) {
+              console.error('Failed to update message with model transcript:', err)
+            }
+          }
+
+          output = { success: true, message: 'Transcript recorded' } as typeof output
         }
       } else {
         console.warn('Unknown function:', functionName)
@@ -273,11 +383,13 @@ export default function TutorPage() {
       // Only log important events to reduce noise
       const importantEvents = [
         'session.created', 'session.updated', 'error',
-        'response.function_call_arguments.done', 'response.function_call_arguments.delta',
+        'response.function_call_arguments.done',
         'response.done', 'conversation.item.input_audio_transcription.completed',
         'response.audio_transcript.done'
       ]
-      if (importantEvents.includes(data.type) || data.type?.includes('function')) {
+      // Log important events, but exclude delta events
+      if (importantEvents.includes(data.type) ||
+          (data.type?.includes('function') && !data.type?.includes('delta'))) {
         console.log('📡 Server event:', data.type, data)
       }
 
@@ -304,7 +416,9 @@ export default function TutorPage() {
         case 'conversation.item.input_audio_transcription.completed':
           if (data.transcript) {
             const itemId = data.item_id || Date.now().toString()
-            const order = itemOrderRef.current.get(itemId) || orderCounterRef.current
+            // Use the order from conversation.item.created, or generate new one
+            const order = itemOrderRef.current.get(itemId) || (orderCounterRef.current += 1)
+
             const userMessage: Message = {
               id: itemId,
               role: 'user',
@@ -312,6 +426,7 @@ export default function TutorPage() {
               timestamp: new Date(),
               order
             }
+
             setMessages(prev => {
               const existingIndex = prev.findIndex(m => m.id === itemId)
               if (existingIndex >= 0) {
@@ -323,6 +438,58 @@ export default function TutorPage() {
             })
             setCurrentUserText('')
             saveMessage(userMessage)
+
+            // Check if there's a pending tool call that arrived before this transcription
+            const pendingToolCall = pendingToolCallsRef.current.shift()
+            if (pendingToolCall) {
+              setPendingToolCallCount(pendingToolCallsRef.current.length)
+              console.log('Applying pending tool call to message:', itemId, pendingToolCall.args)
+
+              // Update message in state with model transcript
+              setMessages(prev => prev.map(msg =>
+                msg.id === itemId
+                  ? {
+                      ...msg,
+                      modelTranscript: pendingToolCall.args.understood_text,
+                      confidence: pendingToolCall.args.confidence,
+                      pronunciationNotes: pendingToolCall.args.pronunciation_notes
+                    }
+                  : msg
+              ))
+
+              // Update in Firestore
+              if (conversationIdRef.current) {
+                const updates: {
+                  modelTranscript: string
+                  confidence: string
+                  pronunciationNotes?: string
+                } = {
+                  modelTranscript: pendingToolCall.args.understood_text,
+                  confidence: pendingToolCall.args.confidence,
+                }
+                if (pendingToolCall.args.pronunciation_notes) {
+                  updates.pronunciationNotes = pendingToolCall.args.pronunciation_notes
+                }
+                updateMessage(conversationIdRef.current, itemId, updates)
+                  .then(() => console.log('Updated message with pending tool call:', itemId))
+                  .catch(err => console.error('Failed to update message with pending tool call:', err))
+              }
+            } else {
+              // No pending tool call - add to queue and wait for it
+              pendingMessagesQueueRef.current.push(itemId)
+              console.log('Added message to queue:', itemId, 'Queue:', pendingMessagesQueueRef.current)
+
+              // Set timeout to log warning if tool not called within 30s
+              const timeout = setTimeout(() => {
+                console.warn('transcribe_user_speech not called for message:', itemId)
+                pendingTranscriptsRef.current.delete(itemId)
+                // Remove from queue
+                const idx = pendingMessagesQueueRef.current.indexOf(itemId)
+                if (idx >= 0) pendingMessagesQueueRef.current.splice(idx, 1)
+              }, 30000)
+
+              pendingTranscriptsRef.current.set(itemId, { timeout, itemId })
+            }
           }
           break
 
@@ -602,6 +769,15 @@ export default function TutorPage() {
       savedMessageIdsRef.current.clear()
     }
 
+    // Clear pending transcript timeouts, queues, and pending tool calls
+    pendingTranscriptsRef.current.forEach(({ timeout }) => {
+      clearTimeout(timeout)
+    })
+    pendingTranscriptsRef.current.clear()
+    pendingMessagesQueueRef.current = []
+    pendingToolCallsRef.current = []
+    setPendingToolCallCount(0)
+
     // Refresh vocabulary stats
     if (user?.uid) {
       getVocabularyStats(user.uid)
@@ -693,7 +869,29 @@ export default function TutorPage() {
               <div className="message-header">
                 {msg.role === 'user' ? 'You' : 'Tutor'}
               </div>
-              <div className="message-text">{msg.text}</div>
+              {msg.role === 'user' && msg.modelTranscript ? (
+                <div className="transcripts-inline">
+                  <div className="transcript-item">
+                    <div className="transcript-label-inline">📝 Whisper:</div>
+                    <div className="message-text">{msg.text}</div>
+                  </div>
+                  <div className="transcript-item">
+                    <div className="transcript-label-inline">
+                      🤖 AI ({msg.confidence || 'high'}):
+                    </div>
+                    <div className="message-text">{msg.modelTranscript}</div>
+                    {msg.pronunciationNotes && (
+                      <div className="pronunciation-note-inline">
+                        💡 {typeof msg.pronunciationNotes === 'string'
+                          ? msg.pronunciationNotes
+                          : JSON.stringify(msg.pronunciationNotes)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="message-text">{msg.text}</div>
+              )}
             </div>
           ))}
 
@@ -701,6 +899,15 @@ export default function TutorPage() {
             <div className="message user partial">
               <div className="message-header">You (speaking...)</div>
               <div className="message-text">{currentUserText}</div>
+            </div>
+          )}
+
+          {pendingToolCallCount > 0 && (
+            <div className="message user pending-transcript">
+              <div className="message-header">AI heard you...</div>
+              <div className="message-text pending-text">
+                Waiting for speech recognition to complete...
+              </div>
             </div>
           )}
 

@@ -164,7 +164,41 @@ export default function HistoryPage() {
                               <div className="message-role">
                                 {item.data.role === 'user' ? 'You' : 'Tutor'}
                               </div>
-                              <div className="message-text">{item.data.text}</div>
+
+                              {item.data.role === 'user' && (
+                                <div className="transcripts-comparison">
+                                  <div className="transcript-column">
+                                    <div className="transcript-label">Speech Recognition (Whisper):</div>
+                                    <div className="transcript-text">{item.data.text}</div>
+                                  </div>
+
+                                  {item.data.modelTranscript && (
+                                    <div className="transcript-column">
+                                      <div className="transcript-label">
+                                        AI Understanding
+                                        {item.data.confidence && (
+                                          <span className={`confidence-badge ${item.data.confidence}`}>
+                                            {item.data.confidence}
+                                          </span>
+                                        )}:
+                                      </div>
+                                      <div className="transcript-text">{item.data.modelTranscript}</div>
+                                      {item.data.pronunciationNotes && (
+                                        <div className="pronunciation-notes">
+                                          📝 {typeof item.data.pronunciationNotes === 'string'
+                                            ? item.data.pronunciationNotes
+                                            : JSON.stringify(item.data.pronunciationNotes)}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {item.data.role === 'assistant' && (
+                                <div className="message-text">{item.data.text}</div>
+                              )}
+
                               {item.data.rawText && (
                                 <div className="message-raw">
                                   <div className="raw-label">Raw transcript (debug):</div>

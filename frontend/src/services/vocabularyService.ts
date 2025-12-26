@@ -379,7 +379,6 @@ export async function checkDuplicateTerm(
   term: string
 ): Promise<boolean> {
   const vocabRef = collection(db, 'users', userId, 'vocabulary')
-  const normalizedTerm = term.toLowerCase().trim()
 
   // Query for exact match (case-insensitive would require storing lowercase version)
   const q = query(vocabRef, where('term', '==', term.trim()), limit(1))

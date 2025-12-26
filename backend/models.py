@@ -21,15 +21,25 @@ class StudentProfile:
         age_group: Age category affecting teaching style (child, teen, adult)
         interests: List of interests for personalization
         gamification_level: How playful the lessons should be (0.0-1.0)
+        vad_threshold: Voice Activity Detection sensitivity (0.0-1.0)
+        vad_silence_duration_ms: Milliseconds of silence before turn ends (200-2000)
     """
     level: str = "beginner"  # "beginner", "elementary", "intermediate"
     age_group: str = "child"  # "child" (6-12), "teen" (13-17), "adult" (18+)
     interests: List[str] = field(default_factory=list)  # ["dragons", "cars", "music"]
     gamification_level: float = 0.8  # 0.0 (formal) to 1.0 (pure game)
+    vad_threshold: float = 0.7  # VAD sensitivity (0.0-1.0)
+    vad_silence_duration_ms: int = 750  # Silence before turn ends (ms)
 
     def __post_init__(self):
         # Clamp gamification_level to valid range
         self.gamification_level = max(0.0, min(1.0, self.gamification_level))
+
+        # Clamp vad_threshold to valid range
+        self.vad_threshold = max(0.0, min(1.0, self.vad_threshold))
+
+        # Clamp silence duration to reasonable range
+        self.vad_silence_duration_ms = max(200, min(2000, self.vad_silence_duration_ms))
 
         # Validate level
         valid_levels = ["beginner", "elementary", "intermediate"]

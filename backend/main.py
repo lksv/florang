@@ -79,6 +79,8 @@ class ProfileResponse(BaseModel):
     interests: list[str]
     gamification_level: float
     custom_instructions: Optional[str] = None
+    vad_threshold: float
+    vad_silence_duration_ms: int
 
 
 class ProfileUpdate(BaseModel):
@@ -88,6 +90,8 @@ class ProfileUpdate(BaseModel):
     interests: Optional[list[str]] = None
     gamification_level: Optional[float] = None
     custom_instructions: Optional[str] = None
+    vad_threshold: Optional[float] = None
+    vad_silence_duration_ms: Optional[int] = None
 
 
 class CustomTopicCreate(BaseModel):
@@ -120,7 +124,9 @@ async def get_student_profile(user_id: str) -> tuple[StudentProfile, str | None]
             level=profile_data.get('level', 'beginner'),
             age_group=profile_data.get('ageGroup', 'child'),
             interests=profile_data.get('interests', []),
-            gamification_level=profile_data.get('gamificationLevel', 0.8)
+            gamification_level=profile_data.get('gamificationLevel', 0.8),
+            vad_threshold=profile_data.get('vadThreshold', 0.7),
+            vad_silence_duration_ms=profile_data.get('vadSilenceDurationMs', 750)
         )
         custom_instructions = profile_data.get('customInstructions')
 
@@ -139,7 +145,9 @@ async def save_student_profile(user_id: str, profile: StudentProfile, custom_ins
         'level': profile.level,
         'ageGroup': profile.age_group,
         'interests': profile.interests,
-        'gamificationLevel': profile.gamification_level
+        'gamificationLevel': profile.gamification_level,
+        'vadThreshold': profile.vad_threshold,
+        'vadSilenceDurationMs': profile.vad_silence_duration_ms
     }
 
     if custom_instructions is not None:
@@ -507,9 +515,9 @@ async def create_session(
         },
         "turn_detection": {
             "type": "server_vad",
-            "threshold": 0.5,
+            "threshold": student.vad_threshold,  # From user profile
             "prefix_padding_ms": 300,
-            "silence_duration_ms": 500
+            "silence_duration_ms": student.vad_silence_duration_ms  # From user profile
         },
         "tools": tools,
         "tool_choice": "auto"
@@ -533,7 +541,9 @@ async def get_profile(
         age_group=profile.age_group,
         interests=profile.interests,
         gamification_level=profile.gamification_level,
-        custom_instructions=custom_instructions
+        custom_instructions=custom_instructions,
+        vad_threshold=profile.vad_threshold,
+        vad_silence_duration_ms=profile.vad_silence_duration_ms
     )
 
 
@@ -555,6 +565,10 @@ async def update_profile(
         profile.interests = updates.interests
     if updates.gamification_level is not None:
         profile.gamification_level = updates.gamification_level
+    if updates.vad_threshold is not None:
+        profile.vad_threshold = updates.vad_threshold
+    if updates.vad_silence_duration_ms is not None:
+        profile.vad_silence_duration_ms = updates.vad_silence_duration_ms
 
     # Get custom_instructions (use update if provided, else keep current)
     custom_instructions = updates.custom_instructions if updates.custom_instructions is not None else current_custom_instructions

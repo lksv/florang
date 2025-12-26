@@ -21,6 +21,7 @@ export default function SettingsPage() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [newInterest, setNewInterest] = useState('')
+  const [vadAccordionOpen, setVadAccordionOpen] = useState(false)
 
   // Load profile on mount
   useEffect(() => {
@@ -267,6 +268,82 @@ export default function SettingsPage() {
               These instructions will apply to all topics. For topic-specific instructions,
               use the Topics page.
             </p>
+          </div>
+
+          {/* Advanced Voice Detection Settings (Accordion) */}
+          <div className="accordion-section">
+            <button
+              type="button"
+              className={`accordion-header ${vadAccordionOpen ? 'open' : ''}`}
+              onClick={() => setVadAccordionOpen(!vadAccordionOpen)}
+            >
+              <span className="accordion-title">⚙️ Advanced Voice Detection Settings</span>
+              <span className="accordion-icon">{vadAccordionOpen ? '−' : '+'}</span>
+            </button>
+
+            {vadAccordionOpen && (
+              <div className="accordion-content">
+                <p className="accordion-description">
+                  These settings control how the voice detection works when using Voice Detection mode.
+                  They don't affect Push-to-Talk mode.
+                </p>
+
+                <div className="form-group">
+                  <label htmlFor="vad-threshold">
+                    Voice Detection Sensitivity: {Math.round((profile.vad_threshold ?? 0) * 100)}%
+                  </label>
+                  <input
+                    type="range"
+                    id="vad-threshold"
+                    min="0"
+                    max="100"
+                    value={(profile.vad_threshold ?? 0) * 100}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        vad_threshold: parseInt(e.target.value) / 100,
+                      })
+                    }
+                  />
+                  <div className="range-labels">
+                    <span>Less Sensitive</span>
+                    <span>Balanced</span>
+                    <span>Very Sensitive</span>
+                  </div>
+                  <p className="help-text">
+                    Higher sensitivity picks up quieter speech but may trigger on background noise.
+                  </p>
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="vad-silence">
+                    Silence Duration: {profile.vad_silence_duration_ms ?? 0}ms
+                  </label>
+                  <input
+                    type="range"
+                    id="vad-silence"
+                    min="200"
+                    max="2000"
+                    step="100"
+                    value={profile.vad_silence_duration_ms ?? 0}
+                    onChange={(e) =>
+                      setProfile({
+                        ...profile,
+                        vad_silence_duration_ms: parseInt(e.target.value),
+                      })
+                    }
+                  />
+                  <div className="range-labels">
+                    <span>Quick (200ms)</span>
+                    <span>Normal</span>
+                    <span>Patient (2s)</span>
+                  </div>
+                  <p className="help-text">
+                    How long to wait after you stop speaking before ending your turn.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="form-actions">

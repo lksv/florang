@@ -57,6 +57,8 @@ export default function TutorPage() {
   const [vocabStats, setVocabStats] = useState<VocabularyStats | null>(null)
   const [_detectedVocabCount, setDetectedVocabCount] = useState(0)
   const [pendingToolCallCount, setPendingToolCallCount] = useState(0)
+  const [inputMode, setInputMode] = useState<'vad' | 'ptt'>('ptt') // Default to push-to-talk
+  const [isPttPressed, setIsPttPressed] = useState(false)
 
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
@@ -69,7 +71,7 @@ export default function TutorPage() {
   const vocabReviewItemsRef = useRef<VocabularyItem[]>([])
   const pendingMessagesQueueRef = useRef<string[]>([]) // Queue of message IDs waiting for tool calls
   const pendingTranscriptsRef = useRef<Map<string, {
-    timeout: NodeJS.Timeout,
+    timeout: number,
     itemId: string
   }>>(new Map())
   // Queue of tool calls that arrived before transcription (reverse order handling)
@@ -80,6 +82,7 @@ export default function TutorPage() {
       pronunciation_notes?: string
     }
   }>>([])
+  const isResponseActiveRef = useRef(false) // Track if AI is currently responding
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -494,6 +497,7 @@ export default function TutorPage() {
           break
 
         case 'response.audio_transcript.delta':
+          isResponseActiveRef.current = true // Mark response as active
           setCurrentAssistantText(prev => prev + (data.delta || ''))
           break
 
@@ -540,6 +544,7 @@ export default function TutorPage() {
           break
 
         case 'response.done':
+          isResponseActiveRef.current = false // Mark response as complete
           if (data.response?.status === 'failed') {
             console.error('Response failed:', data.response?.status_details)
             setError(`Response failed: ${JSON.stringify(data.response?.status_details)}`)
@@ -673,12 +678,9 @@ export default function TutorPage() {
             input_audio_transcription: session_config.input_audio_transcription || {
               model: 'whisper-1'
             },
-            turn_detection: session_config.turn_detection || {
-              type: 'server_vad',
-              threshold: 0.5,
-              prefix_padding_ms: 300,
-              silence_duration_ms: 500
-            },
+            turn_detection: inputMode === 'vad'
+              ? session_config.turn_detection
+              : null,  // PTT mode: disable server VAD
             tools: session_config.tools || [],
             tool_choice: session_config.tool_choice || 'auto'
           }
@@ -777,6 +779,7 @@ export default function TutorPage() {
     pendingMessagesQueueRef.current = []
     pendingToolCallsRef.current = []
     setPendingToolCallCount(0)
+    isResponseActiveRef.current = false // Reset response state
 
     // Refresh vocabulary stats
     if (user?.uid) {
@@ -805,6 +808,66 @@ export default function TutorPage() {
     setCurrentUserText('')
     setCurrentAssistantText('')
   }
+
+  // PTT Handlers
+  const handlePttMouseDown = useCallback(() => {
+    if (!isConnected || !dataChannelRef.current) return
+
+    const dc = dataChannelRef.current
+
+    // Cancel any in-progress AI response (only if one is active)
+    if (isResponseActiveRef.current) {
+      dc.send(JSON.stringify({ type: 'response.cancel' }))
+      dc.send(JSON.stringify({ type: 'output_audio_buffer.clear' }))
+      isResponseActiveRef.current = false
+    }
+
+    // Clear input buffer before recording
+    dc.send(JSON.stringify({ type: 'input_audio_buffer.clear' }))
+
+    setIsPttPressed(true)
+    console.log('PTT: Recording started')
+  }, [isConnected])
+
+  const handlePttMouseUp = useCallback(() => {
+    if (!isConnected || !dataChannelRef.current) return
+
+    const dc = dataChannelRef.current
+
+    // Commit the audio buffer and trigger response
+    dc.send(JSON.stringify({ type: 'input_audio_buffer.commit' }))
+    dc.send(JSON.stringify({ type: 'response.create' }))
+
+    setIsPttPressed(false)
+    console.log('PTT: Recording stopped, sent to AI')
+  }, [isConnected])
+
+  // Keyboard support for PTT (Space bar)
+  useEffect(() => {
+    if (inputMode !== 'ptt' || !isConnected) return
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !e.repeat && !isPttPressed) {
+        e.preventDefault()
+        handlePttMouseDown()
+      }
+    }
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && isPttPressed) {
+        e.preventDefault()
+        handlePttMouseUp()
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+    }
+  }, [inputMode, isConnected, isPttPressed, handlePttMouseDown, handlePttMouseUp])
 
   return (
     <div className="tutor-page">
@@ -845,15 +908,63 @@ export default function TutorPage() {
           </select>
         </div>
 
+        {!isConnected && (
+          <div className="mode-toggle">
+            <label>Input Mode:</label>
+            <div className="toggle-buttons">
+              <button
+                className={inputMode === 'ptt' ? 'active' : ''}
+                onClick={() => setInputMode('ptt')}
+                disabled={isConnecting}
+              >
+                🎤 Push-to-Talk
+              </button>
+              <button
+                className={inputMode === 'vad' ? 'active' : ''}
+                onClick={() => setInputMode('vad')}
+                disabled={isConnecting}
+              >
+                🔊 Voice Detection
+              </button>
+            </div>
+            <p className="help-text">
+              {inputMode === 'ptt'
+                ? '📌 Hold the button below to speak (like a walkie-talkie)'
+                : '📌 The tutor will automatically detect when you start and stop speaking'}
+            </p>
+          </div>
+        )}
+
         <div className="controls">
           {!isConnected ? (
             <button onClick={connect} disabled={isConnecting} className="connect-btn">
               {isConnecting ? 'Connecting...' : 'Start Conversation'}
             </button>
           ) : (
-            <button onClick={disconnect} className="disconnect-btn">
-              End Conversation
-            </button>
+            <>
+              {inputMode === 'ptt' && (
+                <button
+                  className={`ptt-button ${isPttPressed ? 'recording' : ''}`}
+                  onMouseDown={handlePttMouseDown}
+                  onMouseUp={handlePttMouseUp}
+                  onMouseLeave={() => isPttPressed && handlePttMouseUp()}
+                  onTouchStart={(e) => { e.preventDefault(); handlePttMouseDown(); }}
+                  onTouchEnd={(e) => { e.preventDefault(); handlePttMouseUp(); }}
+                >
+                  <div className="ptt-icon">
+                    {isPttPressed ? '🔴' : '🎤'}
+                  </div>
+                  <div className="ptt-text">
+                    {isPttPressed ? 'Recording...' : 'Hold to Speak'}
+                  </div>
+                  <div className="ptt-hint">(or hold Space bar)</div>
+                </button>
+              )}
+
+              <button onClick={disconnect} className="disconnect-btn">
+                End Conversation
+              </button>
+            </>
           )}
         </div>
 

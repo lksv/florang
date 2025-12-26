@@ -3,7 +3,6 @@ import {
   parseVocabularyFromTranscript,
   buildReviewInstructions,
   hasVocabularyMarkers,
-  type DetectedVocab,
 } from './vocabularyParser'
 
 describe('vocabularyParser', () => {

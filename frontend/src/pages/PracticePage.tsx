@@ -8,7 +8,7 @@ import {
   type VocabularyItem,
   type VocabularyStats,
 } from '../services/vocabularyService'
-import { getQualityButtons, qualityToText } from '../utils/sm2Algorithm'
+import { getQualityButtons } from '../utils/sm2Algorithm'
 import './PracticePage.css'
 
 type CardState = 'front' | 'back'

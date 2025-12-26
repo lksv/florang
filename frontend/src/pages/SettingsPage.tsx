@@ -2,8 +2,17 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { getProfile, updateProfile } from '../services/profileService'
+import { getCreditSummary, type CreditSummary } from '../services/creditService'
+import { formatCredits, formatTokens, formatDuration } from '../utils/creditCalculator'
 import type { StudentProfile } from '../services/profileService'
 import './SettingsPage.css'
+
+// OpenAI Realtime API uses approximately 100 audio tokens per second
+const AUDIO_TOKENS_PER_SECOND = 100
+
+function audioTokensToSeconds(tokens: number): number {
+  return Math.round(tokens / AUDIO_TOKENS_PER_SECOND)
+}
 
 export default function SettingsPage() {
   const { user } = useAuth()
@@ -22,11 +31,15 @@ export default function SettingsPage() {
   const [success, setSuccess] = useState(false)
   const [newInterest, setNewInterest] = useState('')
   const [vadAccordionOpen, setVadAccordionOpen] = useState(false)
+  const [creditsAccordionOpen, setCreditsAccordionOpen] = useState(false)
+  const [creditSummary, setCreditSummary] = useState<CreditSummary | null>(null)
+  const [loadingCredits, setLoadingCredits] = useState(false)
 
   // Load profile on mount
   useEffect(() => {
     if (user) {
       loadProfile()
+      loadCreditSummary()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user])
@@ -48,6 +61,23 @@ export default function SettingsPage() {
       setError('Failed to load profile')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const loadCreditSummary = async () => {
+    if (!user) return
+
+    try {
+      setLoadingCredits(true)
+      const token = await user.getIdToken()
+      if (!token) return
+
+      const data = await getCreditSummary(token)
+      setCreditSummary(data)
+    } catch (err) {
+      console.error('Failed to load credit summary:', err)
+    } finally {
+      setLoadingCredits(false)
     }
   }
 
@@ -342,6 +372,67 @@ export default function SettingsPage() {
                     How long to wait after you stop speaking before ending your turn.
                   </p>
                 </div>
+              </div>
+            )}
+          </div>
+
+          {/* Credit Usage Accordion */}
+          <div className="accordion-section">
+            <button
+              type="button"
+              className={`accordion-header ${creditsAccordionOpen ? 'open' : ''}`}
+              onClick={() => setCreditsAccordionOpen(!creditsAccordionOpen)}
+            >
+              <span className="accordion-title">💰 Credit Usage</span>
+              <span className="accordion-icon">{creditsAccordionOpen ? '−' : '+'}</span>
+            </button>
+
+            {creditsAccordionOpen && (
+              <div className="accordion-content">
+                {loadingCredits ? (
+                  <div className="loading-credits">Loading usage data...</div>
+                ) : creditSummary ? (
+                  <div className="credit-summary">
+                    <div className="credit-stats-grid">
+                      <div className="credit-stat">
+                        <span className="stat-label">Total Credits</span>
+                        <span className="stat-value">{formatCredits(creditSummary.total_credits)}</span>
+                      </div>
+                      <div className="credit-stat">
+                        <span className="stat-label">Total Conversations</span>
+                        <span className="stat-value">{creditSummary.total_conversations}</span>
+                      </div>
+                      <div className="credit-stat">
+                        <span className="stat-label">Total Tokens</span>
+                        <span className="stat-value">{formatTokens(creditSummary.total_tokens)}</span>
+                      </div>
+                      <div className="credit-stat">
+                        <span className="stat-label">Avg per Conversation</span>
+                        <span className="stat-value">{formatCredits(creditSummary.average_credits_per_conversation)}</span>
+                      </div>
+                    </div>
+                    <div className="credit-details">
+                      <div className="credit-detail">
+                        <span>🎤 You Spoke:</span>
+                        <span>{formatDuration(audioTokensToSeconds(creditSummary.total_input_audio_tokens))}</span>
+                      </div>
+                      <div className="credit-detail">
+                        <span>🔊 AI Spoke:</span>
+                        <span>{formatDuration(audioTokensToSeconds(creditSummary.total_output_audio_tokens))}</span>
+                      </div>
+                      <div className="credit-detail">
+                        <span>⏱️ Total Audio:</span>
+                        <span>{formatDuration(audioTokensToSeconds(creditSummary.total_input_audio_tokens + creditSummary.total_output_audio_tokens))}</span>
+                      </div>
+                      <div className="credit-detail">
+                        <span>🔧 Function Calls:</span>
+                        <span>{creditSummary.total_function_calls}</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="no-credits">No usage data available yet</div>
+                )}
               </div>
             )}
           </div>

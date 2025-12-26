@@ -304,6 +304,75 @@
   line-height: 1.5;
 }
 
+/* Credit Summary inside Accordion */
+.credit-summary {
+  background: #f9f7f2;
+  border-radius: 12px;
+  padding: 1rem;
+}
+
+.credit-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.credit-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  background: white;
+  border-radius: 10px;
+  border: 1px solid rgba(31, 43, 42, 0.08);
+}
+
+.credit-stat .stat-label {
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.credit-stat .stat-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent-2-dark);
+}
+
+.credit-details {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(31, 43, 42, 0.1);
+}
+
+.credit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.credit-detail span:first-child {
+  color: var(--ink-soft);
+}
+
+.credit-detail span:last-child {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.loading-credits,
+.no-credits {
+  text-align: center;
+  padding: 1.5rem;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
 @media (max-width: 640px) {
   .settings-page {
     padding: 20px 16px 32px;
@@ -311,5 +380,13 @@
 
   .settings-header h1 {
     font-size: 1.8rem;
+  }
+
+  .credit-stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .credit-details {
+    grid-template-columns: 1fr;
   }
 }

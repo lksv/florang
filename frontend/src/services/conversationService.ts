@@ -28,6 +28,17 @@ export interface Conversation {
   assistantMessageCount: number
   status: 'active' | 'completed' | 'error'
   errorMessage: string | null
+  // Credit tracking fields
+  totalCredits?: number
+  totalTokens?: number
+  inputTokens?: number
+  outputTokens?: number
+  inputAudioTokens?: number
+  outputAudioTokens?: number
+  cachedTokens?: number
+  audioDurationSeconds?: number
+  functionCallCount?: number
+  lastUpdated?: Timestamp
 }
 
 export interface ConversationMessage {
@@ -40,6 +51,12 @@ export interface ConversationMessage {
   rawText?: string  // Original text with VOCAB_DETECTED markers (for debugging)
   timestamp: Timestamp
   order: number
+  // Credit tracking fields
+  totalTokens?: number
+  inputTokens?: number
+  outputTokens?: number
+  audioDurationSeconds?: number
+  creditsConsumed?: number
 }
 
 export interface ToolCall {
@@ -50,6 +67,8 @@ export interface ToolCall {
   output: Record<string, unknown>
   timestamp: Timestamp
   order: number               // To interleave with messages
+  // Credit tracking fields
+  creditsConsumed?: number
 }
 
 export async function createConversation(

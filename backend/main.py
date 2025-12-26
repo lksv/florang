@@ -16,7 +16,14 @@ from firebase_admin import firestore
 from pydantic import BaseModel
 
 from auth import CurrentUser, get_current_user
-from models import InstructionContext, LessonMission, StudentProfile, VocabularyItem
+from credit_calculator import CreditUsage, format_credits, ConversationCredits
+from models import (
+    InstructionContext,
+    LessonMission,
+    StudentProfile,
+    VocabularyItem,
+    CreditSummary,
+)
 from prompt_builder import build_prompt
 
 load_dotenv()
@@ -109,6 +116,19 @@ class CustomTopicUpdate(BaseModel):
     practice_phrases: Optional[list[str]] = None
     additional_instructions: Optional[str] = None
     is_active: Optional[bool] = None
+
+
+class CreditsUpdate(BaseModel):
+    """Request to update credits for a conversation"""
+    total_tokens: int
+    input_tokens: int
+    output_tokens: int
+    input_audio_tokens: int
+    output_audio_tokens: int
+    cached_tokens: int
+    audio_duration_seconds: float
+    function_call_count: int
+    message_id: Optional[str] = None  # If updating specific message
 
 
 async def get_student_profile(user_id: str) -> tuple[StudentProfile, str | None]:
@@ -270,7 +290,7 @@ Practice phrases:
     # Add vocabulary review section if items provided
     if vocabulary_review and len(vocabulary_review) > 0:
         review_items = "\n".join([
-            f'- "{item.term}" (id: {item.id}) - {item.reason}'
+            f'- vocabId: {item.id} | word: "{item.term}" | reason: {item.reason}'
             for item in vocabulary_review
         ])
         instructions += f"""
@@ -712,6 +732,194 @@ async def get_topics(
             {"id": "elementary", "name": "Elementary", "description": "Basic English speakers"},
             {"id": "intermediate", "name": "Intermediate", "description": "More advanced practice"},
         ]
+    }
+
+
+@app.get("/api/credits/summary", response_model=CreditSummary)
+async def get_credit_summary(
+    current_user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    """Get user's credit usage summary"""
+    db = firestore.client()
+
+    # Aggregate from all conversations
+    conversations_ref = db.collection('conversations')
+    conversations = conversations_ref.where('userId', '==', current_user.uid).stream()
+
+    total_credits = 0
+    total_tokens = 0
+    total_input_tokens = 0
+    total_output_tokens = 0
+    total_audio_duration_seconds = 0
+    total_input_audio_tokens = 0
+    total_output_audio_tokens = 0
+    total_function_calls = 0
+    conversation_count = 0
+
+    for conv in conversations:
+        data = conv.to_dict()
+        total_credits += data.get('totalCredits', 0)
+        total_tokens += data.get('totalTokens', 0)
+        total_input_tokens += data.get('inputTokens', 0)
+        total_output_tokens += data.get('outputTokens', 0)
+        total_audio_duration_seconds += data.get('audioDurationSeconds', 0)
+        total_input_audio_tokens += data.get('inputAudioTokens', 0)
+        total_output_audio_tokens += data.get('outputAudioTokens', 0)
+        total_function_calls += data.get('functionCallCount', 0)
+        conversation_count += 1
+
+    avg_credits = total_credits / conversation_count if conversation_count > 0 else 0
+
+    return CreditSummary(
+        total_credits=total_credits,
+        total_conversations=conversation_count,
+        total_tokens=total_tokens,
+        total_input_tokens=total_input_tokens,
+        total_output_tokens=total_output_tokens,
+        total_audio_duration_seconds=total_audio_duration_seconds,
+        total_input_audio_tokens=total_input_audio_tokens,
+        total_output_audio_tokens=total_output_audio_tokens,
+        total_function_calls=total_function_calls,
+        average_credits_per_conversation=avg_credits
+    )
+
+
+@app.get("/api/conversations/{conversation_id}/credits")
+async def get_conversation_credits(
+    conversation_id: str,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    """Get credit breakdown for a specific conversation"""
+    db = firestore.client()
+
+    # Get conversation
+    conv_ref = db.collection('conversations').document(conversation_id)
+    conv = conv_ref.get()
+
+    if not conv.exists or conv.to_dict().get('userId') != current_user.uid:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    data = conv.to_dict()
+
+    # Get message-level breakdown
+    messages_ref = conv_ref.collection('messages')
+    messages = messages_ref.order_by('order').stream()
+
+    breakdown = []
+    for msg in messages:
+        msg_data = msg.to_dict()
+        if 'creditsConsumed' in msg_data or 'totalTokens' in msg_data:
+            breakdown.append({
+                'message_id': msg_data.get('id'),
+                'role': msg_data.get('role'),
+                'credits': msg_data.get('creditsConsumed', 0),
+                'total_tokens': msg_data.get('totalTokens', 0),
+                'input_tokens': msg_data.get('inputTokens', 0),
+                'output_tokens': msg_data.get('outputTokens', 0),
+                'audio_duration_seconds': msg_data.get('audioDurationSeconds', 0),
+            })
+
+    return {
+        "conversation_id": conversation_id,
+        "total_credits": data.get('totalCredits', 0),
+        "total_tokens": data.get('totalTokens', 0),
+        "input_tokens": data.get('inputTokens', 0),
+        "output_tokens": data.get('outputTokens', 0),
+        "input_audio_tokens": data.get('inputAudioTokens', 0),
+        "output_audio_tokens": data.get('outputAudioTokens', 0),
+        "cached_tokens": data.get('cachedTokens', 0),
+        "audio_duration_seconds": data.get('audioDurationSeconds', 0),
+        "function_call_count": data.get('functionCallCount', 0),
+        "message_count": data.get('messageCount', 0),
+        "breakdown": breakdown
+    }
+
+
+@app.post("/api/conversations/{conversation_id}/credits")
+async def update_conversation_credits(
+    conversation_id: str,
+    credits_update: CreditsUpdate,
+    current_user: Annotated[CurrentUser, Depends(get_current_user)]
+):
+    """Update credits for a conversation (called after each response)"""
+    db = firestore.client()
+
+    conv_ref = db.collection('conversations').document(conversation_id)
+    conv = conv_ref.get()
+
+    if not conv.exists or conv.to_dict().get('userId') != current_user.uid:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+
+    data = conv.to_dict()
+
+    # Calculate new totals
+    new_total_tokens = data.get('totalTokens', 0) + credits_update.total_tokens
+    new_input_tokens = data.get('inputTokens', 0) + credits_update.input_tokens
+    new_output_tokens = data.get('outputTokens', 0) + credits_update.output_tokens
+    new_input_audio_tokens = data.get('inputAudioTokens', 0) + credits_update.input_audio_tokens
+    new_output_audio_tokens = data.get('outputAudioTokens', 0) + credits_update.output_audio_tokens
+    new_cached_tokens = data.get('cachedTokens', 0) + credits_update.cached_tokens
+    new_audio_duration = data.get('audioDurationSeconds', 0) + credits_update.audio_duration_seconds
+    new_function_calls = data.get('functionCallCount', 0) + credits_update.function_call_count
+
+    # Calculate credits using the credit calculator
+    usage = CreditUsage(
+        total_tokens=new_total_tokens,
+        input_tokens=new_input_tokens,
+        output_tokens=new_output_tokens,
+        input_audio_tokens=new_input_audio_tokens,
+        output_audio_tokens=new_output_audio_tokens,
+        cached_tokens=new_cached_tokens,
+        audio_duration_seconds=new_audio_duration,
+        function_call_count=new_function_calls
+    )
+    total_credits = usage.calculate_credits()
+
+    # Update conversation document
+    conv_ref.update({
+        'totalCredits': total_credits,
+        'totalTokens': new_total_tokens,
+        'inputTokens': new_input_tokens,
+        'outputTokens': new_output_tokens,
+        'inputAudioTokens': new_input_audio_tokens,
+        'outputAudioTokens': new_output_audio_tokens,
+        'cachedTokens': new_cached_tokens,
+        'audioDurationSeconds': new_audio_duration,
+        'functionCallCount': new_function_calls,
+        'lastUpdated': firestore.SERVER_TIMESTAMP
+    })
+
+    # If message_id provided, update message-level credits
+    if credits_update.message_id:
+        messages_ref = conv_ref.collection('messages')
+        query = messages_ref.where('id', '==', credits_update.message_id)
+        for msg in query.stream():
+            # Calculate credits for this specific message
+            msg_usage = CreditUsage(
+                total_tokens=credits_update.total_tokens,
+                input_tokens=credits_update.input_tokens,
+                output_tokens=credits_update.output_tokens,
+                input_audio_tokens=credits_update.input_audio_tokens,
+                output_audio_tokens=credits_update.output_audio_tokens,
+                cached_tokens=credits_update.cached_tokens,
+                audio_duration_seconds=credits_update.audio_duration_seconds,
+                function_call_count=credits_update.function_call_count
+            )
+            msg_credits = msg_usage.calculate_credits()
+
+            msg.reference.update({
+                'totalTokens': credits_update.total_tokens,
+                'inputTokens': credits_update.input_tokens,
+                'outputTokens': credits_update.output_tokens,
+                'audioDurationSeconds': credits_update.audio_duration_seconds,
+                'creditsConsumed': msg_credits
+            })
+            break
+
+    return {
+        "credits_updated": total_credits,
+        "total_tokens": new_total_tokens,
+        "formatted_credits": format_credits(total_credits)
     }
 
 

@@ -30,6 +30,16 @@ export interface UseServerEventsOptions {
   handleReviewedVocabulary: (vocabId: string, quality: number) => Promise<void>
   setResponseActive: (active: boolean) => void
   onVocabDetected?: () => void
+  // Credit tracking callbacks
+  onCreditsUsed?: (usage: {
+    totalTokens: number
+    inputTokens: number
+    outputTokens: number
+    inputAudioTokens: number
+    outputAudioTokens: number
+    cachedTokens: number
+  }, itemId?: string) => void
+  onAudioDuration?: (seconds: number, itemId: string) => void
 }
 
 export function useServerEvents(options: UseServerEventsOptions) {
@@ -49,6 +59,8 @@ export function useServerEvents(options: UseServerEventsOptions) {
     handleReviewedVocabulary,
     setResponseActive,
     onVocabDetected,
+    onCreditsUsed,
+    onAudioDuration,
   } = options
 
   const [pendingToolCallCount, setPendingToolCallCount] = useState(0)
@@ -66,6 +78,7 @@ export function useServerEvents(options: UseServerEventsOptions) {
       pronunciation_notes?: string
     }
   }>>([])
+  const lastAssistantItemIdRef = useRef<string | null>(null)  // Track last assistant message for credits
 
   // Handle function calls from the AI
   const handleFunctionCall = useCallback(async (
@@ -296,6 +309,10 @@ export function useServerEvents(options: UseServerEventsOptions) {
         case 'conversation.item.input_audio_transcription.completed':
           if (data.transcript) {
             const itemId = data.item_id || Date.now().toString()
+            // Capture audio duration for credit tracking
+            if (data.usage?.type === 'duration' && onAudioDuration) {
+              onAudioDuration(data.usage.seconds, itemId)
+            }
             // Use the order from conversation.item.created, or generate new one
             const order = itemOrderRef.current.get(itemId) || (orderCounterRef.current += 1)
 
@@ -398,14 +415,32 @@ export function useServerEvents(options: UseServerEventsOptions) {
             onMessage(assistantMessage)
             onPartialAssistant('')
             saveMessage(assistantMessage)
+
+            // Track this message ID for credit association when response.done fires
+            lastAssistantItemIdRef.current = itemId
           }
           break
 
         case 'response.done':
-          setResponseActive(false) // Mark response as complete
+          setResponseActive(false) // Mark response complete
           if (data.response?.status === 'failed') {
             console.error('Response failed:', data.response?.status_details)
             onError(`Response failed: ${JSON.stringify(data.response?.status_details)}`)
+          } else if (data.response?.usage && onCreditsUsed) {
+            // Get the last item ID from the response output, or use the tracked one
+            const output = data.response.output || []
+            const lastItem = output[output.length - 1]
+            const itemId = lastItem?.item_id || lastAssistantItemIdRef.current || undefined
+
+            // Notify parent of credits consumed this turn
+            onCreditsUsed({
+              totalTokens: data.response.usage.total_tokens || 0,
+              inputTokens: data.response.usage.input_tokens || 0,
+              outputTokens: data.response.usage.output_tokens || 0,
+              inputAudioTokens: data.response.usage.input_token_details?.audio_tokens || 0,
+              outputAudioTokens: data.response.usage.output_token_details?.audio_tokens || 0,
+              cachedTokens: data.response.usage.input_token_details?.cached_tokens || 0,
+            }, itemId)
           }
           break
 
@@ -439,7 +474,7 @@ export function useServerEvents(options: UseServerEventsOptions) {
     } catch (e) {
       console.error('Failed to parse server event:', e)
     }
-  }, [saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall, setResponseActive, onMessage, onPartialUser, onPartialAssistant, onError, orderCounterRef, itemOrderRef, conversationIdRef])
+  }, [saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall, setResponseActive, onMessage, onPartialUser, onPartialAssistant, onError, orderCounterRef, itemOrderRef, conversationIdRef, onCreditsUsed, onAudioDuration])
 
   const clearPendingQueues = useCallback(() => {
     // Clear pending transcript timeouts, queues, and pending tool calls

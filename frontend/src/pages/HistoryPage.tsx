@@ -9,6 +9,7 @@ import {
   type ConversationMessage,
   type ToolCall,
 } from '../services/conversationService'
+import { formatCredits } from '../utils/creditCalculator'
 import './HistoryPage.css'
 
 function formatDuration(ms: number | null): string {
@@ -142,6 +143,11 @@ export default function HistoryPage() {
                   <div className="conversation-stats">
                     <span className="duration">{formatDuration(conv.durationMs)}</span>
                     <span className="message-count">{conv.messageCount} messages</span>
+                    {conv.totalCredits !== undefined && (
+                      <span className="credits" title={`${conv.totalTokens?.toLocaleString()} tokens used`}>
+                        💰 {formatCredits(conv.totalCredits)}
+                      </span>
+                    )}
                     <span className={`status ${conv.status}`}>{conv.status}</span>
                     <span className="expand-icon">{expandedId === conv.id ? '−' : '+'}</span>
                   </div>

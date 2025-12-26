@@ -101,3 +101,51 @@ class InstructionContext:
     student: StudentProfile
     mission: LessonMission
     custom_instructions: Optional[str] = None  # User-provided custom instructions
+
+
+@dataclass
+class CreditUsage:
+    """
+    Credit usage data from a single OpenAI Realtime API response.
+
+    Captures token-based billing information from response.done events.
+    """
+    total_tokens: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    input_audio_tokens: int = 0
+    output_audio_tokens: int = 0
+    cached_tokens: int = 0
+    audio_duration_seconds: float = 0
+    function_call_count: int = 0
+
+
+@dataclass
+class ConversationCredits:
+    """Aggregated credits for a conversation."""
+    conversation_id: str
+    total_credits: float = 0.0
+    total_tokens: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    input_audio_tokens: int = 0
+    output_audio_tokens: int = 0
+    cached_tokens: int = 0
+    audio_duration_seconds: float = 0.0
+    function_call_count: int = 0
+    message_count: int = 0
+
+
+@dataclass
+class CreditSummary:
+    """User credit summary response."""
+    total_credits: float
+    total_conversations: int
+    total_tokens: int
+    total_input_tokens: int
+    total_output_tokens: int
+    total_audio_duration_seconds: float
+    total_input_audio_tokens: int
+    total_output_audio_tokens: int
+    total_function_calls: int
+    average_credits_per_conversation: float

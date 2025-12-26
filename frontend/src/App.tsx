@@ -3,6 +3,7 @@ import { useAuth } from './contexts/AuthContext'
 import LoginPage from './pages/LoginPage'
 import SignUpPage from './pages/SignUpPage'
 import TutorPage from './pages/TutorPage'
+import VocabularyPage from './pages/VocabularyPage'
 import HistoryPage from './pages/HistoryPage'
 import PracticePage from './pages/PracticePage'
 import SettingsPage from './pages/SettingsPage'
@@ -55,6 +56,14 @@ function App() {
         element={
           <ProtectedRoute>
             <TutorPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/vocabulary"
+        element={
+          <ProtectedRoute>
+            <VocabularyPage />
           </ProtectedRoute>
         }
       />

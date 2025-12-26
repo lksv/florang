@@ -71,6 +71,22 @@ def list_conversations(limit: int = 10):
         print(f"  topic: {data.get('topic', 'N/A')}")
         print(f"  status: {data.get('status', 'N/A')}")
         print(f"  messageCount: {data.get('messageCount', 0)}")
+
+        # Credit/Usage information
+        total_credits = data.get('totalCredits')
+        if total_credits is not None:
+            print(f"  --- CREDIT USAGE ---")
+            print(f"  totalCredits: {total_credits}")
+            print(f"  totalTokens: {data.get('totalTokens', 'N/A')}")
+            print(f"  inputTokens: {data.get('inputTokens', 'N/A')}")
+            print(f"  outputTokens: {data.get('outputTokens', 'N/A')}")
+            print(f"  inputAudioTokens: {data.get('inputAudioTokens', 'N/A')}")
+            print(f"  outputAudioTokens: {data.get('outputAudioTokens', 'N/A')}")
+            print(f"  cachedTokens: {data.get('cachedTokens', 'N/A')}")
+            print(f"  audioDurationSeconds: {data.get('audioDurationSeconds', 'N/A')}")
+            print(f"  functionCallCount: {data.get('functionCallCount', 'N/A')}")
+        else:
+            print(f"  (No credit usage data - conversation created before credit tracking)")
         print()
 
     if count == 0:
@@ -100,6 +116,37 @@ def show_messages(conversation_id: str):
     print(f"Status: {conv_data.get('status', 'N/A')}")
     print(f"User ID: {conv_data.get('userId', 'N/A')}")
     print(f"Message Count: {conv_data.get('messageCount', 0)}")
+
+    # Show credit usage at conversation level
+    total_credits = conv_data.get('totalCredits')
+    if total_credits is not None:
+        print(f"\n--- CONVERSATION CREDIT USAGE ---")
+        print(f"totalCredits: {total_credits}")
+        print(f"totalTokens: {conv_data.get('totalTokens', 'N/A')}")
+        print(f"inputTokens: {conv_data.get('inputTokens', 'N/A')}")
+        print(f"outputTokens: {conv_data.get('outputTokens', 'N/A')}")
+        print(f"inputAudioTokens: {conv_data.get('inputAudioTokens', 'N/A')}")
+        print(f"outputAudioTokens: {conv_data.get('outputAudioTokens', 'N/A')}")
+        print(f"cachedTokens: {conv_data.get('cachedTokens', 'N/A')}")
+        print(f"audioDurationSeconds: {conv_data.get('audioDurationSeconds', 'N/A')}")
+        print(f"functionCallCount: {conv_data.get('functionCallCount', 'N/A')}")
+
+        # Calculate credit breakdown
+        total_tokens = conv_data.get('totalTokens', 0)
+        input_tokens = conv_data.get('inputTokens', 0)
+        output_tokens = conv_data.get('outputTokens', 0)
+        cached_tokens = conv_data.get('cachedTokens', 0)
+        input_audio = conv_data.get('inputAudioTokens', 0)
+        output_audio = conv_data.get('outputAudioTokens', 0)
+
+        print(f"\n--- TOKEN BREAKDOWN ---")
+        print(f"Text input tokens: {input_tokens - cached_tokens} (excluding cached)")
+        print(f"Cached tokens: {cached_tokens}")
+        print(f"Text output tokens: {output_tokens - output_audio}")
+        print(f"Audio input tokens: {input_audio}")
+        print(f"Audio output tokens: {output_audio}")
+    else:
+        print(f"\n(No credit usage data - conversation created before credit tracking)")
     print()
 
     # Get messages
@@ -110,6 +157,7 @@ def show_messages(conversation_id: str):
     count = 0
     has_vocab_markers = False
     has_raw_text = False
+    total_message_credits = 0
 
     for doc in docs:
         count += 1
@@ -121,6 +169,17 @@ def show_messages(conversation_id: str):
 
         print(f"--- Message #{order} ({role.upper()}) ---")
         print(f"Text: {text[:200]}{'...' if len(text) > 200 else ''}")
+
+        # Show credit info for this message
+        msg_credits = data.get('creditsConsumed')
+        if msg_credits is not None:
+            total_message_credits += msg_credits
+            print(f"\n[MESSAGE CREDIT USAGE]:")
+            print(f"  creditsConsumed: {msg_credits}")
+            print(f"  totalTokens: {data.get('totalTokens', 'N/A')}")
+            print(f"  inputTokens: {data.get('inputTokens', 'N/A')}")
+            print(f"  outputTokens: {data.get('outputTokens', 'N/A')}")
+            print(f"  audioDurationSeconds: {data.get('audioDurationSeconds', 'N/A')}")
 
         if raw_text:
             has_raw_text = True
@@ -143,6 +202,8 @@ def show_messages(conversation_id: str):
         print(f"\nTotal: {count} message(s)")
         print(f"Has rawText fields: {has_raw_text}")
         print(f"Has VOCAB markers: {has_vocab_markers}")
+        if total_message_credits > 0:
+            print(f"Sum of message credits: {total_message_credits}")
 
 
 def insert_debug_conversation(user_id: str):

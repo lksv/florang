@@ -35,6 +35,7 @@ export default function TutorPage() {
   // Custom hooks
   const conversation = useConversation({
     userId: user?.uid,
+    user,
     topic: selectedTopic,
     conversationIdRef,
     onVocabDetected: () => setDetectedVocabCount(prev => prev + 1),
@@ -85,6 +86,9 @@ export default function TutorPage() {
     handleReviewedVocabulary: conversation.handleReviewedVocabulary,
     setResponseActive: ptt.setResponseActive,
     onVocabDetected: () => setDetectedVocabCount(prev => prev + 1),
+    // Credit tracking callbacks
+    onCreditsUsed: conversation.handleCreditsUsed,
+    onAudioDuration: conversation.handleAudioDuration,
   })
 
   // WebRTC hook

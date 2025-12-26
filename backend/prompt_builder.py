@@ -138,9 +138,10 @@ def _build_vocab_elicitation(target_vocab: list) -> str:
     vocab_items = target_vocab[:3]
 
     # Build vocab list with IDs for report_vocabulary_review
+    # Put vocabId FIRST so it's clear to the AI what ID to use
     vocab_lines = []
     for item in vocab_items:
-        vocab_lines.append(f'- "{item.term}" (id: {item.id}) - {item.reason}')
+        vocab_lines.append(f'- vocabId: {item.id} | word: "{item.term}" | reason: {item.reason}')
 
     vocab_list_str = "\n".join(vocab_lines)
     vocab_terms = ", ".join([f'"{item.term}"' for item in vocab_items])

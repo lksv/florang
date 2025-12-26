@@ -9,7 +9,67 @@ import {
 
 describe('Credit Calculator', () => {
   describe('calculateCredits', () => {
-    it('calculates credits for input tokens only', () => {
+    it('calculates credits for text input tokens', () => {
+      const credits = calculateCredits({
+        totalTokens: 1000,
+        inputTokens: 1000,
+        outputTokens: 0,
+        inputAudioTokens: 0,
+        outputAudioTokens: 0,
+        cachedTokens: 0,
+        audioDurationSeconds: 0,
+        functionCallCount: 0,
+      })
+      // 1000 / 250 = 4 credits
+      expect(credits).toBe(4)
+    })
+
+    it('calculates credits for text output tokens', () => {
+      const credits = calculateCredits({
+        totalTokens: 500,
+        inputTokens: 0,
+        outputTokens: 500,
+        inputAudioTokens: 0,
+        outputAudioTokens: 0,
+        cachedTokens: 0,
+        audioDurationSeconds: 0,
+        functionCallCount: 0,
+      })
+      // 500 / 62.5 = 8 credits
+      expect(credits).toBe(8)
+    })
+
+    it('calculates credits for audio input tokens', () => {
+      const credits = calculateCredits({
+        totalTokens: 500,
+        inputTokens: 500,
+        outputTokens: 0,
+        inputAudioTokens: 500,
+        outputAudioTokens: 0,
+        cachedTokens: 0,
+        audioDurationSeconds: 0,
+        functionCallCount: 0,
+      })
+      // 500 / 31.25 = 16 credits
+      expect(credits).toBe(16)
+    })
+
+    it('calculates credits for audio output tokens', () => {
+      const credits = calculateCredits({
+        totalTokens: 200,
+        inputTokens: 0,
+        outputTokens: 200,
+        inputAudioTokens: 0,
+        outputAudioTokens: 200,
+        cachedTokens: 0,
+        audioDurationSeconds: 0,
+        functionCallCount: 0,
+      })
+      // 200 / 15.625 = 12.8 credits
+      expect(credits).toBe(13) // rounded
+    })
+
+    it('calculates credits for mixed text and audio input', () => {
       const credits = calculateCredits({
         totalTokens: 1000,
         inputTokens: 1000,
@@ -20,23 +80,9 @@ describe('Credit Calculator', () => {
         audioDurationSeconds: 0,
         functionCallCount: 0,
       })
-      expect(credits).toBeGreaterThan(0)
-      expect(credits).toBe(Math.round(1000 * CREDIT_RATES.INPUT_TOKEN_PER_CREDIT))
-    })
-
-    it('calculates credits for output tokens only', () => {
-      const credits = calculateCredits({
-        totalTokens: 500,
-        inputTokens: 0,
-        outputTokens: 500,
-        inputAudioTokens: 0,
-        outputAudioTokens: 200,
-        cachedTokens: 0,
-        audioDurationSeconds: 0,
-        functionCallCount: 0,
-      })
-      expect(credits).toBeGreaterThan(0)
-      expect(credits).toBe(Math.round(500 * CREDIT_RATES.OUTPUT_TOKEN_PER_CREDIT))
+      // 500 text / 250 = 2 credits
+      // 500 audio / 31.25 = 16 credits
+      expect(credits).toBe(18)
     })
 
     it('calculates credits for cached tokens (discounted)', () => {
@@ -50,11 +96,9 @@ describe('Credit Calculator', () => {
         audioDurationSeconds: 0,
         functionCallCount: 0,
       })
-      const expectedCredits = Math.round(
-        1000 * CREDIT_RATES.INPUT_TOKEN_PER_CREDIT +
-        500 * CREDIT_RATES.CACHED_TOKEN_PER_CREDIT
-      )
-      expect(credits).toBe(expectedCredits)
+      // 1000 text / 250 = 4 credits
+      // 500 cached / 2500 = 0.2 credits
+      expect(credits).toBe(4) // rounded
     })
 
     it('calculates credits for function calls', () => {
@@ -73,22 +117,23 @@ describe('Credit Calculator', () => {
 
     it('sums all credit sources', () => {
       const credits = calculateCredits({
-        totalTokens: 1500,
-        inputTokens: 1000,
-        outputTokens: 500,
-        inputAudioTokens: 0,
-        outputAudioTokens: 0,
-        cachedTokens: 100,
+        totalTokens: 3000,
+        inputTokens: 1500, // 800 text + 500 audio - 200 cached
+        outputTokens: 500, // 300 text + 200 audio
+        inputAudioTokens: 500,
+        outputAudioTokens: 200,
+        cachedTokens: 200,
         audioDurationSeconds: 0,
         functionCallCount: 1,
       })
-      const expectedCredits = Math.round(
-        900 * CREDIT_RATES.INPUT_TOKEN_PER_CREDIT +
-        500 * CREDIT_RATES.OUTPUT_TOKEN_PER_CREDIT +
-        100 * CREDIT_RATES.CACHED_TOKEN_PER_CREDIT +
-        CREDIT_RATES.FUNCTION_CALL_BASE
-      )
-      expect(credits).toBe(expectedCredits)
+      // Text input: (1500 - 500 - 200) = 800 / 250 = 3.2
+      // Audio input: 500 / 31.25 = 16
+      // Text output: 300 / 62.5 = 4.8
+      // Audio output: 200 / 15.625 = 12.8
+      // Cached: 200 / 2500 = 0.08
+      // Function call: 1
+      // Total ≈ 37.88, rounded = 38
+      expect(credits).toBe(38)
     })
 
     it('returns 0 for empty usage', () => {
@@ -125,6 +170,11 @@ describe('Credit Calculator', () => {
       expect(formatCredits(1500000)).toBe('1.5M')
       expect(formatCredits(123456789)).toBe('123.5M')
     })
+
+    it('handles undefined and null values', () => {
+      expect(formatCredits(undefined)).toBe('0')
+      expect(formatCredits(null)).toBe('0')
+    })
   })
 
   describe('formatDuration', () => {
@@ -159,6 +209,11 @@ describe('Credit Calculator', () => {
       expect(formatTokens(1000000)).toBe('1.0M')
       expect(formatTokens(1500000)).toBe('1.5M')
       expect(formatTokens(123456789)).toBe('123.5M')
+    })
+
+    it('handles undefined and null values', () => {
+      expect(formatTokens(undefined)).toBe('0')
+      expect(formatTokens(null)).toBe('0')
     })
   })
 })

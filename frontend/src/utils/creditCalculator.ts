@@ -1,32 +1,24 @@
 /**
  * Credit calculation utilities for OpenAI Realtime API
  *
- * Based on OpenAI Realtime API pricing:
- * https://openai.com/pricing
+ * Credit definition: 1 credit = $0.001 (1/10 of a cent)
  *
- * NOTE: Pricing is subject to change. Verify current rates.
+ * Pricing is loaded from ../../CREDIT_RATES.json (shared configuration)
  */
+
+import CREDIT_RATES_RAW from '../../../CREDIT_RATES.json'
 
 /**
- * Credit calculation constants based on OpenAI Realtime API pricing.
- *
- * These values must be verified against current OpenAI documentation.
- * The rates below are approximate examples - update with actual pricing.
+ * Credit calculation constants loaded from shared configuration.
+ * Edit CREDIT_RATES.json in project root to update pricing.
  */
 export const CREDIT_RATES = {
-  // Input tokens: credits per token
-  // Example calculation: if $2.50 per 1M input tokens, and 1 credit = $0.001
-  // then: 1 token = 2.5 / 1,000,000 credits = 0.0000025 credits
-  INPUT_TOKEN_PER_CREDIT: 1 / 0.0000025,
-
-  // Output tokens: typically more expensive
-  OUTPUT_TOKEN_PER_CREDIT: 1 / 0.000010,
-
-  // Cached tokens: discounted rate
-  CACHED_TOKEN_PER_CREDIT: 1 / 0.00000125,
-
-  // Function calls: base cost per call
-  FUNCTION_CALL_BASE: 100,
+  TEXT_INPUT_TOKENS_PER_CREDIT: CREDIT_RATES_RAW.rates.text_input_tokens_per_credit,
+  TEXT_OUTPUT_TOKENS_PER_CREDIT: CREDIT_RATES_RAW.rates.text_output_tokens_per_credit,
+  CACHED_TOKENS_PER_CREDIT: CREDIT_RATES_RAW.rates.cached_tokens_per_credit,
+  AUDIO_INPUT_TOKENS_PER_CREDIT: CREDIT_RATES_RAW.rates.audio_input_tokens_per_credit,
+  AUDIO_OUTPUT_TOKENS_PER_CREDIT: CREDIT_RATES_RAW.rates.audio_output_tokens_per_credit,
+  FUNCTION_CALL_BASE: CREDIT_RATES_RAW.rates.function_call_base,
 } as const
 
 /**
@@ -48,17 +40,36 @@ export interface CreditUsage {
 /**
  * Calculate credits consumed for a given usage.
  *
+ * Separates text and audio tokens for accurate pricing based on OpenAI's rates.
+ *
  * @param usage - The usage data from OpenAI response
  * @returns Total credits consumed (rounded)
  */
 export function calculateCredits(usage: CreditUsage): number {
-  const inputCredits = (usage.inputTokens - usage.cachedTokens) * CREDIT_RATES.INPUT_TOKEN_PER_CREDIT
-  const outputCredits = usage.outputTokens * CREDIT_RATES.OUTPUT_TOKEN_PER_CREDIT
-  const cachedCredits = usage.cachedTokens * CREDIT_RATES.CACHED_TOKEN_PER_CREDIT
+  // Text portion of input tokens = total input - audio input - cached
+  const textInputTokens = usage.inputTokens - usage.inputAudioTokens - usage.cachedTokens
+  const textInputCredits = textInputTokens / CREDIT_RATES.TEXT_INPUT_TOKENS_PER_CREDIT
+
+  // Audio input token credits
+  const audioInputCredits = usage.inputAudioTokens / CREDIT_RATES.AUDIO_INPUT_TOKENS_PER_CREDIT
+
+  // Text output tokens = total output - audio output
+  const textOutputTokens = usage.outputTokens - usage.outputAudioTokens
+  const textOutputCredits = textOutputTokens / CREDIT_RATES.TEXT_OUTPUT_TOKENS_PER_CREDIT
+
+  // Audio output token credits
+  const audioOutputCredits = usage.outputAudioTokens / CREDIT_RATES.AUDIO_OUTPUT_TOKENS_PER_CREDIT
+
+  // Cached token credits (same rate for text and audio)
+  const cachedCredits = usage.cachedTokens / CREDIT_RATES.CACHED_TOKENS_PER_CREDIT
+
+  // Function call credits
   const functionCallCredits = usage.functionCallCount * CREDIT_RATES.FUNCTION_CALL_BASE
 
   const totalCredits = Math.round(
-    inputCredits + outputCredits + cachedCredits + functionCallCredits
+    textInputCredits + audioInputCredits +
+    textOutputCredits + audioOutputCredits +
+    cachedCredits + functionCallCredits
   )
 
   return Math.max(0, totalCredits)

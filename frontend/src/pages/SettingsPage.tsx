@@ -9,9 +9,18 @@ import './SettingsPage.css'
 
 // OpenAI Realtime API uses approximately 100 audio tokens per second
 const AUDIO_TOKENS_PER_SECOND = 100
+// 1 credit = $0.001 (1/10 of a cent)
+const CREDIT_TO_DOLLAR = 0.001
 
 function audioTokensToSeconds(tokens: number): number {
   return Math.round(tokens / AUDIO_TOKENS_PER_SECOND)
+}
+
+function creditsToDollar(credits: number): string {
+  const dollars = credits * CREDIT_TO_DOLLAR
+  if (dollars === 0) return '$0.00'
+  if (dollars < 0.01) return `<$0.01`
+  return `$${dollars.toFixed(2)}`
 }
 
 export default function SettingsPage() {
@@ -396,7 +405,10 @@ export default function SettingsPage() {
                     <div className="credit-stats-grid">
                       <div className="credit-stat">
                         <span className="stat-label">Total Credits</span>
-                        <span className="stat-value">{formatCredits(creditSummary.total_credits)}</span>
+                        <span className="stat-value">
+                          {formatCredits(creditSummary.total_credits)}
+                          <span className="stat-dollar"> ({creditsToDollar(creditSummary.total_credits)})</span>
+                        </span>
                       </div>
                       <div className="credit-stat">
                         <span className="stat-label">Total Conversations</span>
@@ -408,7 +420,10 @@ export default function SettingsPage() {
                       </div>
                       <div className="credit-stat">
                         <span className="stat-label">Avg per Conversation</span>
-                        <span className="stat-value">{formatCredits(creditSummary.average_credits_per_conversation)}</span>
+                        <span className="stat-value">
+                          {formatCredits(creditSummary.average_credits_per_conversation)}
+                          <span className="stat-dollar"> ({creditsToDollar(creditSummary.average_credits_per_conversation)})</span>
+                        </span>
                       </div>
                     </div>
                     <div className="credit-details">

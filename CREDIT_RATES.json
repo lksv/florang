@@ -1,0 +1,21 @@
+{
+  "_comment": "OpenAI Realtime API Pricing (gpt-realtime model) - Source: https://openai.com/pricing",
+  "_credit_definition": "1 credit = $0.001 (1/10 of a cent)",
+  "_last_updated": "December 2025",
+  "rates": {
+    "text_input_tokens_per_credit": 250.0,
+    "text_output_tokens_per_credit": 62.5,
+    "cached_tokens_per_credit": 2500.0,
+    "audio_input_tokens_per_credit": 31.25,
+    "audio_output_tokens_per_credit": 15.625,
+    "function_call_base": 1
+  },
+  "pricing_table": {
+    "text_input": { "price_per_1m_tokens": 4.00, "credits_per_dollar": 1000 },
+    "cached_input": { "price_per_1m_tokens": 0.40, "credits_per_dollar": 500 },
+    "text_output": { "price_per_1m_tokens": 16.00, "credits_per_dollar": 250 },
+    "audio_input": { "price_per_1m_tokens": 32.00, "credits_per_dollar": 125 },
+    "cached_audio_input": { "price_per_1m_tokens": 0.40, "credits_per_dollar": 500 },
+    "audio_output": { "price_per_1m_tokens": 64.00, "credits_per_dollar": 62.5 }
+  }
+}

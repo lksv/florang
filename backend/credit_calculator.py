@@ -1,36 +1,28 @@
 """
 Credit calculation utilities for OpenAI Realtime API
 
-Based on OpenAI Realtime API pricing:
-https://openai.com/pricing
+Credit definition: 1 credit = $0.001 (1/10 of a cent)
 
-NOTE: Pricing is subject to change. Verify current rates.
+Pricing is loaded from ../CREDIT_RATES.json (shared configuration)
 """
 
 from dataclasses import dataclass
 from typing import Optional
+import json
+from pathlib import Path
 
+# Load credit rates from shared configuration file
+_CREDIT_RATES_PATH = Path(__file__).parent.parent / "CREDIT_RATES.json"
+_CREDIT_RATES_RAW = json.loads(_CREDIT_RATES_PATH.read_text())
 
-# Credit rates - VERIFY WITH ACTUAL PRICING
-# Using token-based pricing for gpt-realtime model
-# As of 2025, approximate pricing (verify with OpenAI docs)
+# Map JSON keys to Python naming convention
 CREDIT_RATES = {
-    # Input tokens: $X per 1M tokens -> convert to credits
-    # Example: if $2.50 per 1M input tokens, and we want 1 credit = $0.001
-    # then: 1 token = 2.5 / 1,000,000 credits = 0.0000025 credits
-    "input_token_per_credit": 1 / 0.0000025,  # Credits per input token
-
-    # Output tokens: typically more expensive
-    "output_token_per_credit": 1 / 0.000010,  # Credits per output token
-
-    # Cached tokens: discounted rate
-    "cached_token_per_credit": 1 / 0.00000125,  # Credits per cached token
-
-    # Audio tokens: same as text tokens for gpt-realtime
-    # (audio is already converted to tokens by the API)
-
-    # Function calls: base cost per call
-    "function_call_base": 100,  # Base credits per function call
+    "text_input_token_per_credit": _CREDIT_RATES_RAW["rates"]["text_input_tokens_per_credit"],
+    "text_output_token_per_credit": _CREDIT_RATES_RAW["rates"]["text_output_tokens_per_credit"],
+    "cached_token_per_credit": _CREDIT_RATES_RAW["rates"]["cached_tokens_per_credit"],
+    "audio_input_token_per_credit": _CREDIT_RATES_RAW["rates"]["audio_input_tokens_per_credit"],
+    "audio_output_token_per_credit": _CREDIT_RATES_RAW["rates"]["audio_output_tokens_per_credit"],
+    "function_call_base": _CREDIT_RATES_RAW["rates"]["function_call_base"],
 }
 
 
@@ -61,23 +53,38 @@ class CreditUsage:
         """
         Calculate total credits for this usage.
 
+        Separates text and audio tokens for accurate pricing.
+
         Returns:
             float: Total credits consumed
         """
-        # Input token credits (excluding cached tokens)
-        input_credits = (self.input_tokens - self.cached_tokens) * CREDIT_RATES["input_token_per_credit"]
+        # Calculate text token credits (input - cached)
+        # Text portion of input tokens = total input - audio input
+        text_input_tokens = self.input_tokens - self.input_audio_tokens - self.cached_tokens
+        text_input_credits = text_input_tokens / CREDIT_RATES["text_input_token_per_credit"]
 
-        # Output token credits
-        output_credits = self.output_tokens * CREDIT_RATES["output_token_per_credit"]
+        # Audio input token credits
+        audio_input_credits = self.input_audio_tokens / CREDIT_RATES["audio_input_token_per_credit"]
 
-        # Cached token credits (discounted rate)
-        cached_credits = self.cached_tokens * CREDIT_RATES["cached_token_per_credit"]
+        # Output token credits (split text and audio)
+        text_output_tokens = self.output_tokens - self.output_audio_tokens
+        text_output_credits = text_output_tokens / CREDIT_RATES["text_output_token_per_credit"]
+
+        # Audio output token credits
+        audio_output_credits = self.output_audio_tokens / CREDIT_RATES["audio_output_token_per_credit"]
+
+        # Cached token credits (same rate for text and audio)
+        cached_credits = self.cached_tokens / CREDIT_RATES["cached_token_per_credit"]
 
         # Function call credits
         function_call_credits = self.function_call_count * CREDIT_RATES["function_call_base"]
 
-        # Total credits
-        total_credits = round(input_credits + output_credits + cached_credits + function_call_credits, 2)
+        # Total credits (round to nearest integer)
+        total_credits = round(
+            text_input_credits + audio_input_credits +
+            text_output_credits + audio_output_credits +
+            cached_credits + function_call_credits
+        )
 
         return max(0, total_credits)  # Ensure non-negative
 

@@ -341,6 +341,13 @@
   color: var(--accent-2-dark);
 }
 
+.credit-stat .stat-dollar {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+  margin-left: 0.25rem;
+}
+
 .credit-details {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

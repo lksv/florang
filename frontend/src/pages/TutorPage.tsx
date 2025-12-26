@@ -5,13 +5,28 @@ import {
   createConversation,
   addMessage,
   endConversation,
+  addToolCall,
 } from '../services/conversationService'
+import {
+  createVocabularyItem,
+  getVocabularyForTopic,
+  checkDuplicateTerm,
+  submitReview,
+  getVocabularyStats,
+  type VocabularyItem,
+  type VocabularyStats,
+} from '../services/vocabularyService'
+import {
+  parseVocabularyFromTranscript,
+  type DetectedVocab,
+} from '../utils/vocabularyParser'
 import './TutorPage.css'
 
 interface Message {
   id: string
   role: 'user' | 'assistant'
   text: string
+  rawText?: string
   timestamp: Date
   isPartial?: boolean
   order: number
@@ -35,6 +50,8 @@ export default function TutorPage() {
   const [selectedTopic, setSelectedTopic] = useState('greeting')
   const [error, setError] = useState<string | null>(null)
   const [topics, setTopics] = useState<Topic[]>([])
+  const [vocabStats, setVocabStats] = useState<VocabularyStats | null>(null)
+  const [_detectedVocabCount, setDetectedVocabCount] = useState(0)
 
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
@@ -44,6 +61,7 @@ export default function TutorPage() {
   const orderCounterRef = useRef(0)
   const conversationIdRef = useRef<string | null>(null)
   const savedMessageIdsRef = useRef<Set<string>>(new Set())
+  const vocabReviewItemsRef = useRef<VocabularyItem[]>([])
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -56,6 +74,15 @@ export default function TutorPage() {
       .catch(err => console.error('Failed to fetch topics:', err))
   }, [])
 
+  // Load vocabulary stats
+  useEffect(() => {
+    if (user?.uid) {
+      getVocabularyStats(user.uid)
+        .then(setVocabStats)
+        .catch(err => console.error('Failed to load vocab stats:', err))
+    }
+  }, [user?.uid])
+
   const saveMessage = useCallback(async (message: Message) => {
     const conversationId = conversationIdRef.current
     if (!conversationId) return
@@ -66,6 +93,7 @@ export default function TutorPage() {
         id: message.id,
         role: message.role,
         text: message.text,
+        rawText: message.rawText,
         order: message.order,
       })
       savedMessageIdsRef.current.add(message.id)
@@ -74,10 +102,168 @@ export default function TutorPage() {
     }
   }, [])
 
+  // Save detected vocabulary item
+  const saveDetectedVocabulary = useCallback(async (vocab: DetectedVocab) => {
+    if (!user?.uid || !conversationIdRef.current) return
+
+    try {
+      // Check for duplicates
+      const isDuplicate = await checkDuplicateTerm(user.uid, vocab.term)
+      if (isDuplicate) {
+        console.log('Vocabulary already exists:', vocab.term)
+        return
+      }
+
+      await createVocabularyItem(user.uid, {
+        term: vocab.term,
+        definition: vocab.definition,
+        exampleSentence: vocab.example,
+        sourceConversationId: conversationIdRef.current,
+        sourceTopic: selectedTopic,
+        sourceContext: vocab.context,
+        detectedReason: vocab.reason,
+        importance: vocab.importance,
+        frequency: vocab.frequency,
+        topicRelevance: vocab.topics.length > 0 ? vocab.topics : [selectedTopic],
+      })
+
+      setDetectedVocabCount(prev => prev + 1)
+      console.log('Saved vocabulary:', vocab.term)
+    } catch (err) {
+      console.error('Failed to save vocabulary:', err)
+    }
+  }, [user?.uid, selectedTopic])
+
+  // Handle reviewed vocabulary from AI
+  const handleReviewedVocabulary = useCallback(async (vocabId: string, quality: number) => {
+    if (!user?.uid) return
+
+    try {
+      await submitReview(
+        user.uid,
+        vocabId,
+        quality,
+        0, // No response time for conversation reviews
+        'conversation',
+        conversationIdRef.current || undefined
+      )
+      console.log('Recorded vocabulary review:', vocabId, quality)
+    } catch (err) {
+      console.error('Failed to record vocabulary review:', err)
+    }
+  }, [user?.uid])
+
+  // Handle function calls from the AI
+  const handleFunctionCall = useCallback(async (
+    callId: string,
+    functionName: string,
+    args: Record<string, unknown>
+  ) => {
+    console.log('Function call:', functionName, args)
+    let output = { success: true }
+
+    try {
+      if (functionName === 'report_vocabulary') {
+        if (!user?.uid || !conversationIdRef.current) {
+          output = { success: false, error: 'Not authenticated' } as typeof output
+        } else {
+          const term = args.term as string
+          const isDuplicate = await checkDuplicateTerm(user.uid, term)
+
+          if (isDuplicate) {
+            console.log('Vocabulary already exists:', term)
+            output = { success: true, message: 'Already saved' } as typeof output
+          } else {
+            await createVocabularyItem(user.uid, {
+              term,
+              definition: args.definition as string,
+              exampleSentence: args.example as string,
+              sourceConversationId: conversationIdRef.current,
+              sourceTopic: selectedTopic,
+              sourceContext: args.context as string,
+              detectedReason: args.reason as 'mispronounced' | 'unknown_word' | 'grammar_error' | 'vocabulary_gap',
+              importance: args.importance as 'high' | 'medium' | 'low',
+              frequency: args.frequency as number,
+              topicRelevance: [selectedTopic],
+            })
+            setDetectedVocabCount(prev => prev + 1)
+            console.log('Saved vocabulary via function call:', term)
+            output = { success: true, message: 'Vocabulary saved' } as typeof output
+          }
+        }
+      } else if (functionName === 'report_vocabulary_review') {
+        if (!user?.uid) {
+          output = { success: false, error: 'Not authenticated' } as typeof output
+        } else {
+          const vocabId = args.vocabId as string
+          const quality = args.quality as number
+
+          await submitReview(
+            user.uid,
+            vocabId,
+            quality,
+            0,
+            'conversation',
+            conversationIdRef.current || undefined
+          )
+          console.log('Recorded vocabulary review via function call:', vocabId, quality)
+          output = { success: true, message: 'Review recorded' } as typeof output
+        }
+      } else {
+        console.warn('Unknown function:', functionName)
+        output = { success: false, error: 'Unknown function' } as typeof output
+      }
+    } catch (err) {
+      console.error('Function call error:', err)
+      output = { success: false, error: String(err) } as typeof output
+    }
+
+    // Save tool call to Firestore
+    if (conversationIdRef.current) {
+      orderCounterRef.current += 1
+      try {
+        await addToolCall(conversationIdRef.current, {
+          callId,
+          functionName,
+          arguments: args,
+          output,
+          order: orderCounterRef.current,
+        })
+        console.log('Saved tool call:', functionName)
+      } catch (err) {
+        console.error('Failed to save tool call:', err)
+      }
+    }
+
+    // Send function call output back to the model
+    const dc = dataChannelRef.current
+    if (dc && dc.readyState === 'open') {
+      dc.send(JSON.stringify({
+        type: 'conversation.item.create',
+        item: {
+          type: 'function_call_output',
+          call_id: callId,
+          output: JSON.stringify(output)
+        }
+      }))
+      // Trigger a response after function output
+      dc.send(JSON.stringify({ type: 'response.create' }))
+    }
+  }, [user?.uid, selectedTopic])
+
   const handleServerEvent = useCallback((event: MessageEvent) => {
     try {
       const data = JSON.parse(event.data)
-      console.log('Server event:', data.type, data)
+      // Only log important events to reduce noise
+      const importantEvents = [
+        'session.created', 'session.updated', 'error',
+        'response.function_call_arguments.done', 'response.function_call_arguments.delta',
+        'response.done', 'conversation.item.input_audio_transcription.completed',
+        'response.audio_transcript.done'
+      ]
+      if (importantEvents.includes(data.type) || data.type?.includes('function')) {
+        console.log('📡 Server event:', data.type, data)
+      }
 
       switch (data.type) {
         case 'session.created':
@@ -130,12 +316,29 @@ export default function TutorPage() {
 
         case 'response.audio_transcript.done':
           if (data.transcript) {
+            // Parse vocabulary markers from transcript
+            const { cleanText, vocabItems, reviewedItems } = parseVocabularyFromTranscript(data.transcript)
+
+            // Save detected vocabulary items
+            for (const vocab of vocabItems) {
+              saveDetectedVocabulary(vocab)
+            }
+
+            // Handle reviewed vocabulary
+            for (const reviewed of reviewedItems) {
+              handleReviewedVocabulary(reviewed.vocabId, reviewed.quality)
+            }
+
             const itemId = data.item_id || Date.now().toString()
             const order = itemOrderRef.current.get(itemId) || orderCounterRef.current
+            // Store raw transcript if it contains vocabulary markers for debugging
+            const hasVocabMarkers = data.transcript.includes('[VOCAB_DETECTED]') ||
+                                    data.transcript.includes('[VOCAB_REVIEWED]')
             const assistantMessage: Message = {
               id: itemId,
               role: 'assistant',
-              text: data.transcript,
+              text: cleanText, // Use clean text without markers
+              rawText: hasVocabMarkers ? data.transcript : undefined,
               timestamp: new Date(),
               order
             }
@@ -182,6 +385,18 @@ export default function TutorPage() {
           setError(data.error?.message || 'Unknown error occurred')
           break
 
+        case 'response.function_call_arguments.done':
+          // Handle function call from the AI
+          if (data.name && data.call_id) {
+            try {
+              const args = JSON.parse(data.arguments || '{}')
+              handleFunctionCall(data.call_id, data.name, args)
+            } catch (parseErr) {
+              console.error('Failed to parse function arguments:', parseErr)
+            }
+          }
+          break
+
         default:
           if (data.type?.includes('error') || data.type?.includes('failed')) {
             console.error('Error event:', data)
@@ -190,16 +405,40 @@ export default function TutorPage() {
     } catch (e) {
       console.error('Failed to parse server event:', e)
     }
-  }, [currentAssistantText, saveMessage])
+  }, [currentAssistantText, saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall])
 
   const connect = async () => {
     setIsConnecting(true)
     setError(null)
+    setDetectedVocabCount(0)
 
     try {
       const idToken = await user?.getIdToken()
       if (!idToken) {
         throw new Error('Not authenticated')
+      }
+
+      // Fetch vocabulary to review for this topic
+      let vocabularyReview: Array<{ id: string; term: string; reason: string }> = []
+      if (user?.uid) {
+        try {
+          const reviewItems = await getVocabularyForTopic(user.uid, selectedTopic, 5)
+          vocabularyReview = reviewItems.map(item => ({
+            id: item.id,
+            term: item.term,
+            reason: item.detectedReason === 'mispronounced'
+              ? 'pronunciation issue'
+              : item.detectedReason === 'unknown_word'
+              ? "didn't know this word"
+              : item.detectedReason === 'grammar_error'
+              ? 'grammar mistake'
+              : 'vocabulary gap'
+          }))
+          vocabReviewItemsRef.current = reviewItems
+          console.log('Vocabulary to review:', vocabularyReview)
+        } catch (err) {
+          console.error('Failed to fetch vocabulary for review:', err)
+        }
       }
 
       const sessionResponse = await fetch(`${API_URL}/api/session/create`, {
@@ -208,7 +447,11 @@ export default function TutorPage() {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${idToken}`
         },
-        body: JSON.stringify({ topic: selectedTopic, difficulty: 'beginner' })
+        body: JSON.stringify({
+          topic: selectedTopic,
+          difficulty: 'beginner',
+          vocabularyReview: vocabularyReview.length > 0 ? vocabularyReview : undefined
+        })
       })
 
       if (!sessionResponse.ok) {
@@ -238,7 +481,7 @@ export default function TutorPage() {
       dataChannelRef.current = dc
 
       dc.onopen = () => {
-        dc.send(JSON.stringify({
+        const sessionUpdate = {
           type: 'session.update',
           session: {
             modalities: ['text', 'audio'],
@@ -252,9 +495,14 @@ export default function TutorPage() {
               threshold: 0.5,
               prefix_padding_ms: 300,
               silence_duration_ms: 500
-            }
+            },
+            tools: session_config.tools || [],
+            tool_choice: session_config.tool_choice || 'auto'
           }
-        }))
+        }
+        console.log('🔧 Sending session.update with tools:', sessionUpdate.session.tools?.length || 0, 'tools')
+        console.log('🔧 Tool names:', sessionUpdate.session.tools?.map((t: { name: string }) => t.name))
+        dc.send(JSON.stringify(sessionUpdate))
 
         setTimeout(() => {
           dc.send(JSON.stringify({
@@ -334,6 +582,15 @@ export default function TutorPage() {
       savedMessageIdsRef.current.clear()
     }
 
+    // Refresh vocabulary stats
+    if (user?.uid) {
+      getVocabularyStats(user.uid)
+        .then(setVocabStats)
+        .catch(err => console.error('Failed to refresh vocab stats:', err))
+    }
+
+    vocabReviewItemsRef.current = []
+
     if (dataChannelRef.current) {
       dataChannelRef.current.close()
       dataChannelRef.current = null
@@ -361,6 +618,12 @@ export default function TutorPage() {
           <p>Practice speaking English with AI</p>
         </div>
         <div className="header-right">
+          <Link to="/practice" className="practice-link">
+            Practice
+            {vocabStats && vocabStats.dueNow > 0 && (
+              <span className="due-badge">{vocabStats.dueNow}</span>
+            )}
+          </Link>
           <Link to="/history" className="history-link">History</Link>
           <span className="user-email">{user?.email}</span>
           <button onClick={logout} className="logout-btn">Logout</button>
@@ -435,10 +698,6 @@ export default function TutorPage() {
           </div>
         )}
       </main>
-
-      <footer className="footer">
-        <p>Florang - Powered by OpenAI Realtime API</p>
-      </footer>
     </div>
   )
 }

@@ -4,8 +4,10 @@ import { useAuth } from '../contexts/AuthContext'
 import {
   getUserConversations,
   getConversationMessages,
+  getConversationToolCalls,
   type Conversation,
   type ConversationMessage,
+  type ToolCall,
 } from '../services/conversationService'
 import './HistoryPage.css'
 
@@ -48,6 +50,7 @@ export default function HistoryPage() {
   const [error, setError] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Record<string, ConversationMessage[]>>({})
+  const [toolCalls, setToolCalls] = useState<Record<string, ToolCall[]>>({})
   const [loadingMessages, setLoadingMessages] = useState<string | null>(null)
 
   useEffect(() => {
@@ -86,8 +89,12 @@ export default function HistoryPage() {
     if (!messages[conversationId]) {
       setLoadingMessages(conversationId)
       try {
-        const msgs = await getConversationMessages(conversationId)
+        const [msgs, calls] = await Promise.all([
+          getConversationMessages(conversationId),
+          getConversationToolCalls(conversationId),
+        ])
         setMessages(prev => ({ ...prev, [conversationId]: msgs }))
+        setToolCalls(prev => ({ ...prev, [conversationId]: calls }))
       } catch (err) {
         console.error('Failed to load messages:', err)
       } finally {
@@ -144,17 +151,49 @@ export default function HistoryPage() {
                   <div className="conversation-messages">
                     {loadingMessages === conv.id ? (
                       <div className="loading-messages">Loading messages...</div>
-                    ) : messages[conv.id]?.length === 0 ? (
+                    ) : messages[conv.id]?.length === 0 && toolCalls[conv.id]?.length === 0 ? (
                       <div className="no-messages">No messages recorded</div>
                     ) : (
-                      messages[conv.id]?.map((msg, idx) => (
-                        <div key={idx} className={`message ${msg.role}`}>
-                          <div className="message-role">
-                            {msg.role === 'user' ? 'You' : 'Tutor'}
-                          </div>
-                          <div className="message-text">{msg.text}</div>
-                        </div>
-                      ))
+                      // Merge messages and tool calls by order
+                      [...(messages[conv.id] || []).map(msg => ({ type: 'message' as const, data: msg, order: msg.order })),
+                       ...(toolCalls[conv.id] || []).map(tc => ({ type: 'toolCall' as const, data: tc, order: tc.order }))]
+                        .sort((a, b) => a.order - b.order)
+                        .map((item, idx) => (
+                          item.type === 'message' ? (
+                            <div key={`msg-${idx}`} className={`message ${item.data.role}`}>
+                              <div className="message-role">
+                                {item.data.role === 'user' ? 'You' : 'Tutor'}
+                              </div>
+                              <div className="message-text">{item.data.text}</div>
+                              {item.data.rawText && (
+                                <div className="message-raw">
+                                  <div className="raw-label">Raw transcript (debug):</div>
+                                  <pre className="raw-text">{item.data.rawText}</pre>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <div key={`tc-${idx}`} className="tool-call">
+                              <div className="tool-call-header">
+                                <span className="tool-call-icon">🔧</span>
+                                <span className="tool-call-name">{item.data.functionName}</span>
+                              </div>
+                              <div className="tool-call-args">
+                                {Object.entries(item.data.arguments).map(([key, value]) => (
+                                  <div key={key} className="tool-call-arg">
+                                    <span className="arg-key">{key}:</span>{' '}
+                                    <span className="arg-value">{JSON.stringify(value)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                              <div className="tool-call-output">
+                                → {(item.data.output as { success?: boolean; message?: string })?.success
+                                    ? (item.data.output as { message?: string })?.message || 'Success'
+                                    : `Error: ${(item.data.output as { error?: string })?.error || 'Unknown'}`}
+                              </div>
+                            </div>
+                          )
+                        ))
                     )}
                   </div>
                 )}
@@ -163,10 +202,6 @@ export default function HistoryPage() {
           </div>
         )}
       </main>
-
-      <footer className="footer">
-        <p>Florang - Powered by OpenAI Realtime API</p>
-      </footer>
     </div>
   )
 }

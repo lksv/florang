@@ -252,6 +252,88 @@
   border-bottom-left-radius: 4px;
 }
 
+.conversation-messages .message-raw {
+  margin-top: 8px;
+  margin-right: 20%;
+  padding: 10px;
+  background: #fff8e1;
+  border: 1px solid #ffe082;
+  border-radius: 8px;
+}
+
+.conversation-messages .message-raw .raw-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #f57c00;
+  margin-bottom: 4px;
+}
+
+.conversation-messages .message-raw .raw-text {
+  font-size: 0.8rem;
+  font-family: monospace;
+  color: #333;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 0;
+  background: rgba(255, 255, 255, 0.6);
+  padding: 8px;
+  border-radius: 4px;
+}
+
+/* Tool Call Styles */
+.tool-call {
+  background: #e3f2fd;
+  border-left: 3px solid #1976d2;
+  padding: 8px 12px;
+  margin: 8px 0;
+  border-radius: 4px;
+  font-size: 0.85rem;
+}
+
+.tool-call-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: #1976d2;
+  margin-bottom: 6px;
+}
+
+.tool-call-icon {
+  font-size: 1rem;
+}
+
+.tool-call-name {
+  font-family: monospace;
+}
+
+.tool-call-args {
+  font-family: monospace;
+  font-size: 0.8rem;
+  color: #555;
+  padding-left: 8px;
+  margin-bottom: 6px;
+}
+
+.tool-call-arg {
+  margin: 2px 0;
+}
+
+.tool-call-arg .arg-key {
+  color: #666;
+}
+
+.tool-call-arg .arg-value {
+  color: #333;
+}
+
+.tool-call-output {
+  color: #2e7d32;
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding-left: 8px;
+}
+
 .history-page .footer {
   text-align: center;
   color: white;

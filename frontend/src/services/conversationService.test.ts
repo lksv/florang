@@ -26,6 +26,8 @@ import {
   endConversation,
   getUserConversations,
   getConversationMessages,
+  addToolCall,
+  getConversationToolCalls,
 } from './conversationService'
 
 describe('conversationService', () => {
@@ -201,6 +203,107 @@ describe('conversationService', () => {
 
       expect(result).toHaveLength(2)
       expect(result[0].text).toBe('Hello')
+      expect(firestore.orderBy).toHaveBeenCalledWith('order', 'asc')
+    })
+  })
+
+  describe('addToolCall', () => {
+    it('creates document in toolCalls subcollection', async () => {
+      vi.mocked(firestore.addDoc).mockResolvedValue({ id: 'tc-1' } as never)
+
+      await addToolCall('conv-123', {
+        callId: 'call-456',
+        functionName: 'report_vocabulary',
+        arguments: { term: 'hello' },
+        output: { success: true },
+        order: 1,
+      })
+
+      expect(firestore.collection).toHaveBeenCalledWith(
+        expect.anything(),
+        'conversations',
+        'conv-123',
+        'toolCalls'
+      )
+      expect(firestore.addDoc).toHaveBeenCalled()
+    })
+
+    it('saves all fields correctly', async () => {
+      vi.mocked(firestore.addDoc).mockResolvedValue({ id: 'tc-2' } as never)
+
+      await addToolCall('conv-abc', {
+        callId: 'call-789',
+        functionName: 'report_vocabulary_review',
+        arguments: { vocabId: 'vocab-123', quality: 4 },
+        output: { success: true, message: 'Review recorded' },
+        order: 5,
+      })
+
+      expect(firestore.addDoc).toHaveBeenCalledWith(
+        undefined, // collection reference (mocked)
+        expect.objectContaining({
+          callId: 'call-789',
+          functionName: 'report_vocabulary_review',
+          arguments: { vocabId: 'vocab-123', quality: 4 },
+          output: { success: true, message: 'Review recorded' },
+          order: 5,
+        })
+      )
+    })
+  })
+
+  describe('getConversationToolCalls', () => {
+    it('returns empty array when no tool calls', async () => {
+      vi.mocked(firestore.getDocs).mockResolvedValue({
+        docs: [],
+      } as never)
+
+      const result = await getConversationToolCalls('conv-empty')
+
+      expect(result).toEqual([])
+      expect(firestore.collection).toHaveBeenCalledWith(
+        expect.anything(),
+        'conversations',
+        'conv-empty',
+        'toolCalls'
+      )
+    })
+
+    it('returns tool calls sorted by order', async () => {
+      const mockDocs = [
+        {
+          id: 'tc-1',
+          data: () => ({
+            callId: 'call-1',
+            functionName: 'report_vocabulary',
+            arguments: { term: 'hello' },
+            output: { success: true },
+            order: 1,
+          }),
+        },
+        {
+          id: 'tc-2',
+          data: () => ({
+            callId: 'call-2',
+            functionName: 'report_vocabulary_review',
+            arguments: { vocabId: 'v1', quality: 5 },
+            output: { success: true },
+            order: 3,
+          }),
+        },
+      ]
+
+      vi.mocked(firestore.getDocs).mockResolvedValue({
+        docs: mockDocs,
+      } as never)
+
+      const result = await getConversationToolCalls('conv-with-calls')
+
+      expect(result).toHaveLength(2)
+      expect(result[0].id).toBe('tc-1')
+      expect(result[0].functionName).toBe('report_vocabulary')
+      expect(result[1].id).toBe('tc-2')
+      expect(result[1].functionName).toBe('report_vocabulary_review')
       expect(firestore.orderBy).toHaveBeenCalledWith('order', 'asc')
     })
   })

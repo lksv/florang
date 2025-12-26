@@ -31,10 +31,18 @@ app.add_middleware(
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
 
 
+class VocabularyReviewItem(BaseModel):
+    """A vocabulary item to review during the session"""
+    id: str
+    term: str
+    reason: str
+
+
 class SessionConfig(BaseModel):
     """Configuration for the realtime session"""
     topic: Optional[str] = "greeting"
     difficulty: Optional[str] = "beginner"
+    vocabularyReview: Optional[list[VocabularyReviewItem]] = None
 
 
 class EphemeralKeyResponse(BaseModel):
@@ -43,7 +51,11 @@ class EphemeralKeyResponse(BaseModel):
     session_config: dict
 
 
-def get_system_instructions(topic: str = "greeting", difficulty: str = "beginner") -> str:
+def get_system_instructions(
+    topic: str = "greeting",
+    difficulty: str = "beginner",
+    vocabulary_review: list[VocabularyReviewItem] | None = None
+) -> str:
     """Generate system instructions for the English tutor based on topic and difficulty"""
     
     base_instructions = """
@@ -75,6 +87,33 @@ Your goal is to help them practice speaking English through fun, guided conversa
 # Safety
 - Keep all content age-appropriate
 - If conversation goes off-topic, gently redirect back to learning
+
+# Tools - IMPORTANT: YOU MUST USE THESE TOOLS
+You MUST call the report_vocabulary tool whenever the student makes a mistake or doesn't know a word.
+
+## CRITICAL: When to call report_vocabulary
+ALWAYS call this tool when:
+- Student speaks in a non-English language (German, Czech, Spanish, etc.) - report the English word they should have used
+- Student mispronounces a word significantly
+- Student doesn't know a word and asks for help
+- Student uses incorrect grammar
+- Student has a vocabulary gap
+
+## How to use the tool
+1. First say something brief like "Let me save that word for you to practice."
+2. Then IMMEDIATELY call the report_vocabulary tool
+3. Continue the conversation naturally
+
+## Parameters for report_vocabulary
+- term: The English word/phrase the student should learn
+- definition: Simple child-friendly definition
+- example: Example sentence using the word
+- reason: "mispronounced", "unknown_word", "grammar_error", or "vocabulary_gap"
+- context: What the student said or tried to say
+- importance: "high" for common words, "medium" for useful words, "low" for rare words
+- frequency: 1-10 (10 = very common like "hello")
+
+REMEMBER: If the student speaks ANY non-English words, ALWAYS call report_vocabulary with the English equivalent!
 """
 
     topic_instructions = {
@@ -158,7 +197,26 @@ Discuss favorite foods and practice polite requests.
     instructions = base_instructions
     instructions += topic_instructions.get(topic, topic_instructions["greeting"])
     instructions += difficulty_adjustments.get(difficulty, difficulty_adjustments["beginner"])
-    
+
+    # Add vocabulary review section if items provided
+    if vocabulary_review and len(vocabulary_review) > 0:
+        review_items = "\n".join([
+            f'- "{item.term}" (id: {item.id}) - {item.reason}'
+            for item in vocabulary_review
+        ])
+        instructions += f"""
+# Vocabulary to Practice This Session
+The student is learning these words from previous sessions. Try to use them naturally in conversation and encourage the student to use them:
+{review_items}
+
+## report_vocabulary_review tool
+When the student uses one of these review words, call the report_vocabulary_review tool with:
+- vocabId: the id from the list above
+- quality: 0-5 (0=couldn't say at all, 3=said with help, 5=perfect)
+
+Be encouraging when they use these words correctly!
+"""
+
     return instructions
 
 
@@ -221,9 +279,79 @@ async def create_session(
                 detail=f"Failed to connect to OpenAI: {str(e)}"
             )
     
+    # Define tools for vocabulary detection
+    tools = [
+        {
+            "type": "function",
+            "name": "report_vocabulary",
+            "description": "Report a vocabulary item that the student struggled with, mispronounced, didn't know, or had a grammar error with. Call this to save the word for later practice.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "term": {
+                        "type": "string",
+                        "description": "The English word or phrase the student struggled with"
+                    },
+                    "definition": {
+                        "type": "string",
+                        "description": "A simple, child-friendly definition of the word"
+                    },
+                    "example": {
+                        "type": "string",
+                        "description": "An example sentence using the word"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": ["mispronounced", "unknown_word", "grammar_error", "vocabulary_gap"],
+                        "description": "Why this word is being reported"
+                    },
+                    "context": {
+                        "type": "string",
+                        "description": "What the student said or tried to say"
+                    },
+                    "importance": {
+                        "type": "string",
+                        "enum": ["high", "medium", "low"],
+                        "description": "How important this word is for the student to learn"
+                    },
+                    "frequency": {
+                        "type": "integer",
+                        "description": "How common this word is in everyday English (1-10, 10 being most common)"
+                    }
+                },
+                "required": ["term", "definition", "example", "reason", "context", "importance", "frequency"],
+                "additionalProperties": False
+            }
+        },
+        {
+            "type": "function",
+            "name": "report_vocabulary_review",
+            "description": "Report when a student uses a word from their review list. Call this to track their progress on previously learned vocabulary.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "vocabId": {
+                        "type": "string",
+                        "description": "The ID of the vocabulary item from the review list"
+                    },
+                    "quality": {
+                        "type": "integer",
+                        "description": "Quality of the student's usage (0=couldn't say at all, 3=said with help, 5=perfect)"
+                    }
+                },
+                "required": ["vocabId", "quality"],
+                "additionalProperties": False
+            }
+        }
+    ]
+
     # Build session configuration
     session_config = {
-        "instructions": get_system_instructions(config.topic, config.difficulty),
+        "instructions": get_system_instructions(
+            config.topic,
+            config.difficulty,
+            config.vocabularyReview
+        ),
         "voice": "shimmer",
         "input_audio_transcription": {
             "model": "whisper-1"
@@ -233,7 +361,9 @@ async def create_session(
             "threshold": 0.5,
             "prefix_padding_ms": 300,
             "silence_duration_ms": 500
-        }
+        },
+        "tools": tools,
+        "tool_choice": "auto"
     }
     
     return EphemeralKeyResponse(

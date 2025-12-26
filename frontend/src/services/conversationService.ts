@@ -34,8 +34,19 @@ export interface ConversationMessage {
   id: string
   role: 'user' | 'assistant'
   text: string
+  rawText?: string  // Original text with VOCAB_DETECTED markers (for debugging)
   timestamp: Timestamp
   order: number
+}
+
+export interface ToolCall {
+  id: string
+  callId: string              // OpenAI call_id
+  functionName: string        // 'report_vocabulary' | 'report_vocabulary_review'
+  arguments: Record<string, unknown>
+  output: Record<string, unknown>
+  timestamp: Timestamp
+  order: number               // To interleave with messages
 }
 
 export async function createConversation(
@@ -71,6 +82,7 @@ export async function addMessage(
     id: string
     role: 'user' | 'assistant'
     text: string
+    rawText?: string
     order: number
   }
 ): Promise<void> {
@@ -80,6 +92,7 @@ export async function addMessage(
     id: message.id,
     role: message.role,
     text: message.text,
+    ...(message.rawText && { rawText: message.rawText }),
     timestamp: serverTimestamp(),
     order: message.order,
   })
@@ -170,4 +183,39 @@ export async function getConversation(
     id: conversationSnap.id,
     ...conversationSnap.data(),
   } as Conversation
+}
+
+export async function addToolCall(
+  conversationId: string,
+  toolCall: {
+    callId: string
+    functionName: string
+    arguments: Record<string, unknown>
+    output: Record<string, unknown>
+    order: number
+  }
+): Promise<void> {
+  const toolCallsRef = collection(db, 'conversations', conversationId, 'toolCalls')
+
+  await addDoc(toolCallsRef, {
+    callId: toolCall.callId,
+    functionName: toolCall.functionName,
+    arguments: toolCall.arguments,
+    output: toolCall.output,
+    timestamp: serverTimestamp(),
+    order: toolCall.order,
+  })
+}
+
+export async function getConversationToolCalls(
+  conversationId: string
+): Promise<ToolCall[]> {
+  const toolCallsRef = collection(db, 'conversations', conversationId, 'toolCalls')
+  const q = query(toolCallsRef, orderBy('order', 'asc'))
+
+  const snapshot = await getDocs(q)
+  return snapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data(),
+  } as ToolCall))
 }

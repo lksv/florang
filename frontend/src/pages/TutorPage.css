@@ -604,6 +604,68 @@
   color: rgba(31, 43, 42, 0.7);
 }
 
+/* Text Input Section */
+.text-input-section {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  max-width: 500px;
+  width: 100%;
+}
+
+.text-input-field {
+  flex: 1;
+  padding: 12px 16px;
+  border: 2px solid rgba(31, 43, 42, 0.15);
+  border-radius: 12px;
+  font-size: 0.95rem;
+  background: white;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  outline: none;
+}
+
+.text-input-field:focus {
+  border-color: var(--accent-2);
+  box-shadow: 0 0 0 3px rgba(47, 127, 111, 0.15);
+}
+
+.text-input-field:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.text-input-field::placeholder {
+  color: rgba(31, 43, 42, 0.5);
+}
+
+.text-send-button {
+  padding: 12px 20px;
+  border: none;
+  border-radius: 12px;
+  background: var(--accent-2);
+  color: white;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: background 0.2s ease, transform 0.1s ease;
+  white-space: nowrap;
+}
+
+.text-send-button:hover:not(:disabled) {
+  background: var(--accent-2-dark);
+  transform: translateY(-1px);
+}
+
+.text-send-button:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.text-send-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+
 .instructions {
   background: #fff7e8;
   border: 1px solid #f2d9b8;
@@ -652,6 +714,10 @@
   .talk-dock {
     flex-direction: column;
     gap: 12px;
+  }
+
+  .text-input-section {
+    max-width: 100%;
   }
 }
 

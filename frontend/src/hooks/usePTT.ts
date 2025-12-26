@@ -3,9 +3,10 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 export interface UsePTTOptions {
   isConnectedRef: React.MutableRefObject<boolean>
   dataChannelRef: React.MutableRefObject<RTCDataChannel | null>
+  textInputFocusedRef?: React.MutableRefObject<boolean>
 }
 
-export function usePTT({ isConnectedRef, dataChannelRef }: UsePTTOptions) {
+export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef }: UsePTTOptions) {
   const [inputMode, setInputMode] = useState<'vad' | 'ptt'>('ptt') // Default to push-to-talk
   const [isPttPressed, setIsPttPressed] = useState(false)
   const isResponseActiveRef = useRef(false) // Track if AI is currently responding
@@ -51,6 +52,9 @@ export function usePTT({ isConnectedRef, dataChannelRef }: UsePTTOptions) {
     if (inputMode !== 'ptt' || !isConnectedRef.current) return
 
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Skip if text input is focused
+      if (textInputFocusedRef?.current) return
+
       if (e.code === 'Space' && !e.repeat && !isPttPressed) {
         e.preventDefault()
         handlePttMouseDown()
@@ -58,6 +62,9 @@ export function usePTT({ isConnectedRef, dataChannelRef }: UsePTTOptions) {
     }
 
     const handleKeyUp = (e: KeyboardEvent) => {
+      // Skip if text input is focused
+      if (textInputFocusedRef?.current) return
+
       if (e.code === 'Space' && isPttPressed) {
         e.preventDefault()
         handlePttMouseUp()
@@ -71,7 +78,7 @@ export function usePTT({ isConnectedRef, dataChannelRef }: UsePTTOptions) {
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
     }
-  }, [inputMode, isConnectedRef, isPttPressed, handlePttMouseDown, handlePttMouseUp])
+  }, [inputMode, isConnectedRef, isPttPressed, handlePttMouseDown, handlePttMouseUp, textInputFocusedRef])
 
   return {
     inputMode,

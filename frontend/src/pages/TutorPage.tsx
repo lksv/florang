@@ -31,6 +31,7 @@ export default function TutorPage() {
   const conversationIdRef = useRef<string | null>(null)
   const vocabReviewItemsRef = useRef<VocabularyItem[]>([])
   const isConnectedRef = useRef<boolean>(false)
+  const textInputFocusedRef = useRef<boolean>(false)
 
   // Custom hooks
   const conversation = useConversation({
@@ -63,10 +64,35 @@ export default function TutorPage() {
     setCurrentAssistantText(prev => prev + delta)
   }, [])
 
+  const handleSendTextMessage = useCallback((text: string) => {
+    const dc = dataChannelRef.current
+    if (!dc || dc.readyState !== 'open') {
+      console.error('DataChannel not ready')
+      return
+    }
+
+    // Send the text message
+    dc.send(JSON.stringify({
+      type: 'conversation.item.create',
+      item: {
+        type: 'message',
+        role: 'user',
+        content: [{
+          type: 'input_text',
+          text: text
+        }]
+      }
+    }))
+
+    // Trigger response
+    dc.send(JSON.stringify({ type: 'response.create' }))
+  }, [])
+
   // Create PTT hook
   const ptt = usePTT({
     isConnectedRef,
     dataChannelRef,
+    textInputFocusedRef,
   })
 
   // Server events hook
@@ -223,6 +249,8 @@ export default function TutorPage() {
               onPttMouseDown={ptt.handlePttMouseDown}
               onPttMouseUp={ptt.handlePttMouseUp}
               onDisconnect={webrtc.disconnect}
+              onSendTextMessage={handleSendTextMessage}
+              onTextInputFocusChange={(focused) => { textInputFocusedRef.current = focused }}
             />
           </section>
         </div>

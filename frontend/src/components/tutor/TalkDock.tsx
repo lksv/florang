@@ -1,3 +1,5 @@
+import { useRef, useState } from 'react'
+
 export interface TalkDockProps {
   isConnected: boolean
   inputMode: 'vad' | 'ptt'
@@ -5,6 +7,8 @@ export interface TalkDockProps {
   onPttMouseDown: () => void
   onPttMouseUp: () => void
   onDisconnect: () => void
+  onSendTextMessage: (text: string) => void
+  onTextInputFocusChange: (focused: boolean) => void
 }
 
 export function TalkDock({
@@ -13,8 +17,36 @@ export function TalkDock({
   isPttPressed,
   onPttMouseDown,
   onPttMouseUp,
-  onDisconnect
+  onDisconnect,
+  onSendTextMessage,
+  onTextInputFocusChange,
 }: TalkDockProps) {
+  const [text, setText] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const handleSend = () => {
+    const trimmed = text.trim()
+    if (!trimmed) return
+    onSendTextMessage(trimmed)
+    setText('')
+    inputRef.current?.focus()
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      handleSend()
+    }
+  }
+
+  const handleFocus = () => {
+    onTextInputFocusChange(true)
+  }
+
+  const handleBlur = () => {
+    onTextInputFocusChange(false)
+  }
+
   return (
     <div className={`talk-dock ${isConnected ? 'connected' : 'disconnected'}`}>
       {isConnected ? (
@@ -45,6 +77,30 @@ export function TalkDock({
               </div>
             </div>
           )}
+
+          {/* Text Input Section */}
+          <div className="text-input-section">
+            <input
+              ref={inputRef}
+              type="text"
+              className="text-input-field"
+              placeholder="Type a message..."
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onFocus={handleFocus}
+              onBlur={handleBlur}
+              disabled={!isConnected}
+            />
+            <button
+              className="text-send-button"
+              onClick={handleSend}
+              disabled={!isConnected || !text.trim()}
+            >
+              Send
+            </button>
+          </div>
+
           <button onClick={onDisconnect} className="dock-end">
             End
           </button>

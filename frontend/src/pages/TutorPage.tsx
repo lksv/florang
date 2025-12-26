@@ -55,7 +55,7 @@ export default function TutorPage() {
   const [error, setError] = useState<string | null>(null)
   const [topics, setTopics] = useState<Topic[]>([])
   const [vocabStats, setVocabStats] = useState<VocabularyStats | null>(null)
-  const [_detectedVocabCount, setDetectedVocabCount] = useState(0)
+  const [, setDetectedVocabCount] = useState(0)
   const [pendingToolCallCount, setPendingToolCallCount] = useState(0)
   const [inputMode, setInputMode] = useState<'vad' | 'ptt'>('ptt') // Default to push-to-talk
   const [isPttPressed, setIsPttPressed] = useState(false)

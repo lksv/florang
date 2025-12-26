@@ -74,7 +74,7 @@ export function parseVocabularyFromTranscript(transcript: string): ParseResult {
   }
 
   // Remove all markers from display text
-  let cleanText = transcript
+  const cleanText = transcript
     .replace(VOCAB_DETECTED_PATTERN, '')
     .replace(VOCAB_REVIEWED_PATTERN, '')
     .replace(/\s+/g, ' ')

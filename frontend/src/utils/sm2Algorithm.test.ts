@@ -128,9 +128,11 @@ describe('SM-2 Algorithm', () => {
 
     it('adds correct number of days', () => {
       const now = new Date()
+      const todayStart = new Date(now)
+      todayStart.setHours(0, 0, 0, 0)
       const next = calculateNextReviewDate(7)
       const diffDays = Math.round(
-        (next.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
+        (next.getTime() - todayStart.getTime()) / (1000 * 60 * 60 * 24)
       )
       expect(diffDays).toBe(7)
     })

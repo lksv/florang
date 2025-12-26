@@ -144,7 +144,7 @@ export async function updateMessage(
     if (!snapshot.empty) {
       // Filter out undefined values - Firestore doesn't accept them
       const cleanUpdates = Object.fromEntries(
-        Object.entries(updates).filter(([_, value]) => value !== undefined)
+        Object.entries(updates).filter(([, value]) => value !== undefined)
       )
 
       const docRef = snapshot.docs[0].ref

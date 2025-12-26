@@ -8,6 +8,10 @@ Usage:
     uv run python debug_firestore.py messages <conversation_id>
     uv run python debug_firestore.py insert-debug <user_id>
     uv run python debug_firestore.py vocab <user_id>
+    uv run python debug_firestore.py list-users [--limit N]
+    uv run python debug_firestore.py create-user <email> <password>
+    uv run python debug_firestore.py verify-user <email> <password>
+    uv run python debug_firestore.py set-password <email> <password>
 """
 
 import argparse
@@ -16,7 +20,7 @@ import sys
 
 import firebase_admin
 from dotenv import load_dotenv
-from firebase_admin import credentials, firestore
+from firebase_admin import credentials, firestore, auth
 
 load_dotenv()
 
@@ -311,18 +315,131 @@ def show_toolcalls(conversation_id: str):
         print(f"Total: {count} tool call(s)")
 
 
+def list_users(limit: int = 10):
+    """List Firebase Authentication users"""
+    # Initialize Firebase if not already done
+    get_firestore_client()
+
+    print(f"\n{'='*80}")
+    print(f"FIREBASE AUTHENTICATION USERS (limit: {limit})")
+    print(f"{'='*80}\n")
+
+    # List users
+    page = auth.list_users(max_results=limit)
+    count = 0
+
+    for user in page.users:
+        count += 1
+        print(f"UID: {user.uid}")
+        print(f"  Email: {user.email or 'N/A'}")
+        print(f"  Display Name: {user.display_name or 'N/A'}")
+        print(f"  Email Verified: {user.email_verified}")
+        print(f"  Disabled: {user.disabled}")
+        print(f"  Created: {user.user_metadata.creation_timestamp}")
+        print()
+
+    if count == 0:
+        print("No users found.")
+    else:
+        print(f"Total: {count} user(s)")
+
+
+def create_user(email: str, password: str):
+    """Create a new Firebase Authentication user"""
+    # Initialize Firebase if not already done
+    get_firestore_client()
+
+    print(f"\n{'='*80}")
+    print(f"CREATING USER: {email}")
+    print(f"{'='*80}\n")
+
+    try:
+        user = auth.create_user(
+            email=email,
+            password=password,
+            email_verified=True
+        )
+        print(f"✅ Successfully created user!")
+        print(f"  UID: {user.uid}")
+        print(f"  Email: {user.email}")
+        print(f"  Email Verified: {user.email_verified}")
+    except auth.EmailAlreadyExistsError:
+        print(f"❌ ERROR: User with email '{email}' already exists!")
+        print(f"\nTo update password, use:")
+        print(f"  uv run python debug_firestore.py set-password {email} <new_password>")
+    except Exception as e:
+        print(f"❌ ERROR: {e}")
+
+
+def verify_user(email: str, password: str):
+    """Verify if a user exists and check password (note: Firebase doesn't support password verification in Admin SDK)"""
+    # Initialize Firebase if not already done
+    get_firestore_client()
+
+    print(f"\n{'='*80}")
+    print(f"VERIFYING USER: {email}")
+    print(f"{'='*80}\n")
+
+    try:
+        user = auth.get_user_by_email(email)
+        print(f"✅ User exists!")
+        print(f"  UID: {user.uid}")
+        print(f"  Email: {user.email}")
+        print(f"  Email Verified: {user.email_verified}")
+        print(f"  Disabled: {user.disabled}")
+        print(f"\n⚠️  Note: Firebase Admin SDK cannot verify passwords.")
+        print(f"   Password verification only works through client SDKs.")
+        print(f"   Use the frontend to test login with this password.")
+    except auth.UserNotFoundError:
+        print(f"❌ User with email '{email}' not found!")
+        print(f"\nTo create this user, run:")
+        print(f"  uv run python debug_firestore.py create-user {email} {password}")
+    except Exception as e:
+        print(f"❌ ERROR: {e}")
+
+
+def set_password(email: str, password: str):
+    """Set/update password for a user"""
+    # Initialize Firebase if not already done
+    get_firestore_client()
+
+    print(f"\n{'='*80}")
+    print(f"SETTING PASSWORD FOR: {email}")
+    print(f"{'='*80}\n")
+
+    try:
+        user = auth.get_user_by_email(email)
+        auth.update_user(user.uid, password=password)
+        print(f"✅ Successfully updated password!")
+        print(f"  UID: {user.uid}")
+        print(f"  Email: {user.email}")
+    except auth.UserNotFoundError:
+        print(f"❌ User with email '{email}' not found!")
+        print(f"\nTo create this user, run:")
+        print(f"  uv run python debug_firestore.py create-user {email} {password}")
+    except Exception as e:
+        print(f"❌ ERROR: {e}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description='Debug Firestore conversations and vocabulary',
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
+  # Conversations
   uv run python debug_firestore.py list
   uv run python debug_firestore.py list --limit 5
   uv run python debug_firestore.py messages abc123def456
   uv run python debug_firestore.py toolcalls abc123def456
   uv run python debug_firestore.py insert-debug user123
   uv run python debug_firestore.py vocab user123
+
+  # Users
+  uv run python debug_firestore.py list-users
+  uv run python debug_firestore.py create-user test@example.com password123
+  uv run python debug_firestore.py verify-user test@example.com password123
+  uv run python debug_firestore.py set-password test@example.com newpassword123
         """
     )
 
@@ -348,6 +465,25 @@ Examples:
     toolcalls_parser = subparsers.add_parser('toolcalls', help='Show tool calls for a conversation')
     toolcalls_parser.add_argument('conversation_id', help='Conversation ID')
 
+    # list-users command
+    list_users_parser = subparsers.add_parser('list-users', help='List Firebase Authentication users')
+    list_users_parser.add_argument('--limit', type=int, default=10, help='Maximum number of users to show')
+
+    # create-user command
+    create_user_parser = subparsers.add_parser('create-user', help='Create a new Firebase Authentication user')
+    create_user_parser.add_argument('email', help='User email')
+    create_user_parser.add_argument('password', help='User password')
+
+    # verify-user command
+    verify_user_parser = subparsers.add_parser('verify-user', help='Verify if a user exists')
+    verify_user_parser.add_argument('email', help='User email')
+    verify_user_parser.add_argument('password', help='User password (for reference only)')
+
+    # set-password command
+    set_password_parser = subparsers.add_parser('set-password', help='Set/update password for a user')
+    set_password_parser.add_argument('email', help='User email')
+    set_password_parser.add_argument('password', help='New password')
+
     args = parser.parse_args()
 
     if args.command == 'list':
@@ -360,6 +496,14 @@ Examples:
         show_vocabulary(args.user_id)
     elif args.command == 'toolcalls':
         show_toolcalls(args.conversation_id)
+    elif args.command == 'list-users':
+        list_users(args.limit)
+    elif args.command == 'create-user':
+        create_user(args.email, args.password)
+    elif args.command == 'verify-user':
+        verify_user(args.email, args.password)
+    elif args.command == 'set-password':
+        set_password(args.email, args.password)
     else:
         parser.print_help()
         sys.exit(1)

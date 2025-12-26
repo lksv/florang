@@ -28,3 +28,41 @@ Before finishing any task, verify:
 - Backend: `backend/test_main.py`
 - Frontend unit: `frontend/src/*.test.tsx`
 - Frontend E2E: `frontend/e2e/*.spec.ts`
+
+## Debug Tools
+
+### Firestore Debug Script
+
+`backend/debug_firestore.py` - Tool for managing Firebase users and inspecting Firestore data.
+
+**User Management (for E2E tests):**
+```bash
+# List users
+uv run python debug_firestore.py list-users
+
+# Create test user
+uv run python debug_firestore.py create-user test-playwright@example.com test123456
+
+# Verify user exists
+uv run python debug_firestore.py verify-user test-playwright@example.com test123456
+
+# Update password
+uv run python debug_firestore.py set-password test-playwright@example.com newpassword
+```
+
+**Data Inspection:**
+```bash
+# List conversations
+uv run python debug_firestore.py list
+
+# View messages with VOCAB markers
+uv run python debug_firestore.py messages <conversation_id>
+
+# View user vocabulary
+uv run python debug_firestore.py vocab <user_id>
+```
+
+Use this tool when:
+- E2E tests fail due to authentication issues
+- Debugging vocabulary detection/parsing
+- Inspecting conversation data structure

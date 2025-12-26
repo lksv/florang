@@ -17,6 +17,6 @@ export async function loginAsTestUser(page: Page) {
   // Wait for redirect to home page (authenticated)
   await page.waitForURL('/')
 
-  // Wait for user to be visible in navbar
-  await page.getByText('test-playwright@example.com').waitFor({ state: 'visible' })
+  // Wait for sign out button to confirm successful login
+  await page.getByRole('button', { name: /sign out/i }).waitFor({ state: 'visible' })
 }

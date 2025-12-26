@@ -43,6 +43,11 @@ service cloud.firestore {
           allow read, write: if request.auth != null && request.auth.uid == userId;
         }
       }
+
+      // Custom topics subcollection
+      match /customTopics/{topicId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
     }
 
     // Conversations
@@ -137,30 +142,44 @@ users/{userId}
 ├── photoURL: string
 ├── createdAt: timestamp
 ├── lastLogin: timestamp
-└── vocabulary/{vocabId}
-    ├── term: string
-    ├── definition: string
-    ├── exampleSentence: string
-    ├── importance: "high" | "medium" | "low"
-    ├── frequency: number (1-10)
-    ├── topicRelevance: string[]
-    ├── easeFactor: number
-    ├── interval: number
-    ├── repetitions: number
-    ├── nextReviewDate: timestamp
-    ├── masteryScore: number (0-100)
-    ├── status: "active" | "mastered" | "archived"
-    ├── sourceConversationId: string
-    ├── sourceTopic: string
-    ├── sourceContext: string
-    ├── detectedReason: string
+├── profile (map)
+│   ├── level: "beginner" | "elementary" | "intermediate"
+│   ├── ageGroup: "child" | "teen" | "adult"
+│   ├── interests: string[]
+│   ├── gamificationLevel: number (0.0-1.0)
+│   └── customInstructions: string (optional)
+├── vocabulary/{vocabId}
+│   ├── term: string
+│   ├── definition: string
+│   ├── exampleSentence: string
+│   ├── importance: "high" | "medium" | "low"
+│   ├── frequency: number (1-10)
+│   ├── topicRelevance: string[]
+│   ├── easeFactor: number
+│   ├── interval: number
+│   ├── repetitions: number
+│   ├── nextReviewDate: timestamp
+│   ├── masteryScore: number (0-100)
+│   ├── status: "active" | "mastered" | "archived"
+│   ├── sourceConversationId: string
+│   ├── sourceTopic: string
+│   ├── sourceContext: string
+│   ├── detectedReason: string
+│   ├── createdAt: timestamp
+│   ├── lastReviewedAt: timestamp
+│   └── reviews/{reviewId}
+│       ├── reviewedAt: timestamp
+│       ├── quality: number (0-5)
+│       ├── responseTimeMs: number
+│       └── reviewType: "flashcard" | "quiz" | "conversation"
+└── customTopics/{topicId}
+    ├── name: string
+    ├── description: string
+    ├── practicePhrases: string[] (optional)
+    ├── additionalInstructions: string (optional)
+    ├── isActive: boolean
     ├── createdAt: timestamp
-    ├── lastReviewedAt: timestamp
-    └── reviews/{reviewId}
-        ├── reviewedAt: timestamp
-        ├── quality: number (0-5)
-        ├── responseTimeMs: number
-        └── reviewType: "flashcard" | "quiz" | "conversation"
+    └── updatedAt: timestamp
 
 conversations/{conversationId}
 ├── userId: string
@@ -175,13 +194,54 @@ conversations/{conversationId}
 ├── endedAt: timestamp
 ├── durationMs: number
 ├── errorMessage: string
-└── messages/{messageId}
-    ├── id: string
-    ├── role: "user" | "assistant"
-    ├── text: string
+├── messages/{messageId}
+│   ├── id: string
+│   ├── role: "user" | "assistant"
+│   ├── text: string
+│   ├── timestamp: timestamp
+│   └── order: number
+└── toolCalls/{toolCallId}
+    ├── type: "report_vocabulary" | "report_vocabulary_review"
+    ├── arguments: map
     ├── timestamp: timestamp
-    └── order: number
+    └── conversationId: string
 ```
+
+### Student Profile Fields
+
+The `profile` map in `users/{userId}` contains:
+
+- **level**: Student's English proficiency level
+  - `beginner` - Learning basic words and phrases
+  - `elementary` - Can form simple sentences
+  - `intermediate` - Comfortable with conversations
+
+- **ageGroup**: Student's age category (affects teaching persona)
+  - `child` - Ages 6-12, friendly and playful teacher
+  - `teen` - Ages 13-17, cool and relatable tutor
+  - `adult` - Ages 18+, professional language coach
+
+- **interests**: Array of student's interests for personalized conversations
+  - Examples: `["dragons", "cars", "music", "sports"]`
+
+- **gamificationLevel**: How playful lessons should be (0.0 to 1.0)
+  - `0.0-0.4` - Professional and focused
+  - `0.4-0.7` - Balanced with occasional games
+  - `0.7-1.0` - Very playful with fun games
+
+- **customInstructions**: Global teaching customizations (optional)
+  - Example: "Focus on pronunciation", "Be more patient with mistakes"
+
+### Custom Topics
+
+User-created topics in `users/{userId}/customTopics/{topicId}`:
+
+- **name**: Topic title (e.g., "Dinosaurs", "Space", "Cooking")
+- **description**: What the topic is about
+- **practicePhrases**: Example sentences for practice (optional)
+- **additionalInstructions**: Topic-specific teaching guidance (optional)
+- **isActive**: Whether the topic is visible (false = archived)
+- **createdAt/updatedAt**: Timestamps for tracking
 
 ## Troubleshooting
 

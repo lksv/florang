@@ -68,11 +68,27 @@ export default function TutorPage() {
   }, [messages, currentUserText, currentAssistantText])
 
   useEffect(() => {
-    fetch(`${API_URL}/api/topics`)
-      .then(res => res.json())
-      .then(data => setTopics(data.topics))
-      .catch(err => console.error('Failed to fetch topics:', err))
-  }, [])
+    const loadTopics = async () => {
+      try {
+        const token = await user?.getIdToken()
+        if (!token) return
+
+        const response = await fetch(`${API_URL}/api/topics`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        })
+        const data = await response.json()
+        setTopics(data.topics)
+      } catch (err) {
+        console.error('Failed to fetch topics:', err)
+      }
+    }
+
+    if (user) {
+      loadTopics()
+    }
+  }, [user])
 
   // Load vocabulary stats
   useEffect(() => {
@@ -629,6 +645,8 @@ export default function TutorPage() {
             )}
           </Link>
           <Link to="/history" className="history-link">History</Link>
+          <Link to="/topics" className="topics-link">Topics</Link>
+          <Link to="/settings" className="settings-link">Settings</Link>
           <span className="user-email">{user?.email}</span>
           <button onClick={logout} className="logout-btn">Logout</button>
         </div>

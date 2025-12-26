@@ -2,7 +2,6 @@
 Tests for English Tutor Backend API
 """
 
-import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
@@ -37,15 +36,43 @@ class TestHealthCheck:
 class TestGetTopics:
     """Tests for topics endpoint"""
 
-    def test_get_topics_returns_topics(self):
-        response = client.get("/api/topics")
+    @patch("auth.verify_id_token")
+    @patch("main.firestore.client")
+    def test_get_topics_returns_topics(self, mock_firestore, mock_verify):
+        mock_verify.return_value = {
+            "uid": "test-user-123",
+            "email": "test@example.com"
+        }
+        # Mock empty custom topics
+        mock_db = MagicMock()
+        mock_firestore.return_value = mock_db
+        mock_db.collection.return_value.document.return_value.collection.return_value.where.return_value.stream.return_value = []
+
+        response = client.get(
+            "/api/topics",
+            headers={"Authorization": "Bearer test-token"}
+        )
         assert response.status_code == 200
         data = response.json()
         assert "topics" in data
         assert "difficulties" in data
 
-    def test_get_topics_has_five_topics(self):
-        response = client.get("/api/topics")
+    @patch("auth.verify_id_token")
+    @patch("main.firestore.client")
+    def test_get_topics_has_five_topics(self, mock_firestore, mock_verify):
+        mock_verify.return_value = {
+            "uid": "test-user-123",
+            "email": "test@example.com"
+        }
+        # Mock empty custom topics
+        mock_db = MagicMock()
+        mock_firestore.return_value = mock_db
+        mock_db.collection.return_value.document.return_value.collection.return_value.where.return_value.stream.return_value = []
+
+        response = client.get(
+            "/api/topics",
+            headers={"Authorization": "Bearer test-token"}
+        )
         data = response.json()
         assert len(data["topics"]) == 5
         topic_ids = [t["id"] for t in data["topics"]]
@@ -55,8 +82,22 @@ class TestGetTopics:
         assert "family" in topic_ids
         assert "food" in topic_ids
 
-    def test_get_topics_has_three_difficulties(self):
-        response = client.get("/api/topics")
+    @patch("auth.verify_id_token")
+    @patch("main.firestore.client")
+    def test_get_topics_has_three_difficulties(self, mock_firestore, mock_verify):
+        mock_verify.return_value = {
+            "uid": "test-user-123",
+            "email": "test@example.com"
+        }
+        # Mock empty custom topics
+        mock_db = MagicMock()
+        mock_firestore.return_value = mock_db
+        mock_db.collection.return_value.document.return_value.collection.return_value.where.return_value.stream.return_value = []
+
+        response = client.get(
+            "/api/topics",
+            headers={"Authorization": "Bearer test-token"}
+        )
         data = response.json()
         assert len(data["difficulties"]) == 3
         difficulty_ids = [d["id"] for d in data["difficulties"]]
@@ -75,7 +116,7 @@ class TestGetSystemInstructions:
 
     def test_greeting_topic_instructions(self):
         instructions = get_system_instructions(topic="greeting")
-        assert "Greetings and Introductions" in instructions
+        assert "Greetings" in instructions
         assert "Hello! My name is" in instructions
 
     def test_colors_topic_instructions(self):
@@ -95,7 +136,7 @@ class TestGetSystemInstructions:
 
     def test_unknown_topic_falls_back_to_greeting(self):
         instructions = get_system_instructions(topic="unknown")
-        assert "Greetings and Introductions" in instructions
+        assert "Greetings" in instructions
 
     def test_unknown_difficulty_falls_back_to_beginner(self):
         instructions = get_system_instructions(difficulty="unknown")
@@ -128,11 +169,24 @@ class TestCreateSession:
 
     @patch("auth.verify_id_token")
     @patch("main.OPENAI_API_KEY", "test-api-key")
-    def test_create_session_success(self, mock_verify):
+    @patch("main.get_student_profile")
+    @patch("main.firestore.client")
+    def test_create_session_success(self, mock_firestore, mock_get_profile, mock_verify):
         mock_verify.return_value = {
             "uid": "test-user-123",
             "email": "test@example.com"
         }
+        # Mock student profile (now returns tuple)
+        from models import StudentProfile
+        mock_get_profile.return_value = (StudentProfile(), None)
+
+        # Mock firestore for custom topics check (return None - topic not custom)
+        mock_db = MagicMock()
+        mock_firestore.return_value = mock_db
+        mock_doc = MagicMock()
+        mock_doc.exists = False
+        mock_db.collection.return_value.document.return_value.collection.return_value.document.return_value.get.return_value = mock_doc
+
         with patch("main.httpx.AsyncClient") as mock_client:
             mock_response = MagicMock()
             mock_response.status_code = 200
@@ -157,11 +211,24 @@ class TestCreateSession:
 
     @patch("auth.verify_id_token")
     @patch("main.OPENAI_API_KEY", "test-api-key")
-    def test_create_session_openai_error(self, mock_verify):
+    @patch("main.get_student_profile")
+    @patch("main.firestore.client")
+    def test_create_session_openai_error(self, mock_firestore, mock_get_profile, mock_verify):
         mock_verify.return_value = {
             "uid": "test-user-123",
             "email": "test@example.com"
         }
+        # Mock student profile (now returns tuple)
+        from models import StudentProfile
+        mock_get_profile.return_value = (StudentProfile(), None)
+
+        # Mock firestore for custom topics check
+        mock_db = MagicMock()
+        mock_firestore.return_value = mock_db
+        mock_doc = MagicMock()
+        mock_doc.exists = False
+        mock_db.collection.return_value.document.return_value.collection.return_value.document.return_value.get.return_value = mock_doc
+
         with patch("main.httpx.AsyncClient") as mock_client:
             mock_response = MagicMock()
             mock_response.status_code = 401

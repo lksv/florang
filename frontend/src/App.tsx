@@ -4,6 +4,9 @@ import LoginPage from './pages/LoginPage'
 import SignUpPage from './pages/SignUpPage'
 import TutorPage from './pages/TutorPage'
 import HistoryPage from './pages/HistoryPage'
+import PracticePage from './pages/PracticePage'
+import SettingsPage from './pages/SettingsPage'
+import TopicsPage from './pages/TopicsPage'
 import './App.css'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -60,6 +63,30 @@ function App() {
         element={
           <ProtectedRoute>
             <HistoryPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/practice"
+        element={
+          <ProtectedRoute>
+            <PracticePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <ProtectedRoute>
+            <SettingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/topics"
+        element={
+          <ProtectedRoute>
+            <TopicsPage />
           </ProtectedRoute>
         }
       />

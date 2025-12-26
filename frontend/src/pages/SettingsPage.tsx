@@ -1,0 +1,285 @@
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
+import { getProfile, updateProfile } from '../services/profileService'
+import type { StudentProfile } from '../services/profileService'
+import './SettingsPage.css'
+
+export default function SettingsPage() {
+  const { user } = useAuth()
+  const navigate = useNavigate()
+
+  const [profile, setProfile] = useState<StudentProfile>({
+    level: 'beginner',
+    age_group: 'child',
+    interests: [],
+    gamification_level: 0.8,
+    custom_instructions: null,
+  })
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState(false)
+  const [newInterest, setNewInterest] = useState('')
+
+  // Load profile on mount
+  useEffect(() => {
+    if (user) {
+      loadProfile()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user])
+
+  const loadProfile = async () => {
+    try {
+      setLoading(true)
+      setError('')
+      const token = await user?.getIdToken()
+      if (!token) {
+        setError('Not authenticated')
+        return
+      }
+
+      const data = await getProfile(token)
+      setProfile(data)
+    } catch (err) {
+      console.error('Failed to load profile:', err)
+      setError('Failed to load profile')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleSave = async () => {
+    try {
+      setSaving(true)
+      setError('')
+      setSuccess(false)
+
+      const token = await user?.getIdToken()
+      if (!token) {
+        setError('Not authenticated')
+        return
+      }
+
+      await updateProfile(token, profile)
+      setSuccess(true)
+      setTimeout(() => setSuccess(false), 3000)
+    } catch (err) {
+      console.error('Failed to save profile:', err)
+      setError('Failed to save profile')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleAddInterest = () => {
+    if (newInterest.trim() && !profile.interests.includes(newInterest.trim())) {
+      setProfile({
+        ...profile,
+        interests: [...profile.interests, newInterest.trim()],
+      })
+      setNewInterest('')
+    }
+  }
+
+  const handleRemoveInterest = (interest: string) => {
+    setProfile({
+      ...profile,
+      interests: profile.interests.filter((i) => i !== interest),
+    })
+  }
+
+  if (loading) {
+    return (
+      <div className="settings-page">
+        <div className="loading">Loading profile...</div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="settings-page">
+      <div className="settings-header">
+        <button className="back-button" onClick={() => navigate('/')}>
+          ← Back
+        </button>
+        <h1>Settings</h1>
+        <div className="user-info">
+          <span>{user?.email}</span>
+        </div>
+      </div>
+
+      <div className="settings-content">
+        <div className="settings-section">
+          <h2>Student Profile</h2>
+
+          {error && <div className="error-message">{error}</div>}
+          {success && <div className="success-message">Profile saved successfully!</div>}
+
+          {/* Level */}
+          <div className="form-group">
+            <label htmlFor="level">English Level</label>
+            <select
+              id="level"
+              value={profile.level}
+              onChange={(e) =>
+                setProfile({
+                  ...profile,
+                  level: e.target.value as StudentProfile['level'],
+                })
+              }
+            >
+              <option value="beginner">Beginner - Learning basic words and phrases</option>
+              <option value="elementary">Elementary - Can form simple sentences</option>
+              <option value="intermediate">Intermediate - Comfortable with conversations</option>
+            </select>
+          </div>
+
+          {/* Age Group */}
+          <div className="form-group">
+            <label>Age Group</label>
+            <div className="radio-group">
+              <label className="radio-option">
+                <input
+                  type="radio"
+                  name="age_group"
+                  value="child"
+                  checked={profile.age_group === 'child'}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      age_group: e.target.value as StudentProfile['age_group'],
+                    })
+                  }
+                />
+                <span>Child (6-12 years)</span>
+              </label>
+              <label className="radio-option">
+                <input
+                  type="radio"
+                  name="age_group"
+                  value="teen"
+                  checked={profile.age_group === 'teen'}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      age_group: e.target.value as StudentProfile['age_group'],
+                    })
+                  }
+                />
+                <span>Teen (13-17 years)</span>
+              </label>
+              <label className="radio-option">
+                <input
+                  type="radio"
+                  name="age_group"
+                  value="adult"
+                  checked={profile.age_group === 'adult'}
+                  onChange={(e) =>
+                    setProfile({
+                      ...profile,
+                      age_group: e.target.value as StudentProfile['age_group'],
+                    })
+                  }
+                />
+                <span>Adult (18+ years)</span>
+              </label>
+            </div>
+          </div>
+
+          {/* Interests */}
+          <div className="form-group">
+            <label htmlFor="interests">Interests</label>
+            <div className="interests-input">
+              <input
+                type="text"
+                id="interests"
+                value={newInterest}
+                onChange={(e) => setNewInterest(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddInterest()}
+                placeholder="e.g., dragons, cars, music"
+              />
+              <button type="button" onClick={handleAddInterest}>
+                Add
+              </button>
+            </div>
+            <div className="interests-chips">
+              {profile.interests.map((interest) => (
+                <span key={interest} className="interest-chip">
+                  {interest}
+                  <button onClick={() => handleRemoveInterest(interest)}>×</button>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Gamification Level */}
+          <div className="form-group">
+            <label htmlFor="gamification">
+              Gamification Level: {Math.round(profile.gamification_level * 100)}%
+            </label>
+            <input
+              type="range"
+              id="gamification"
+              min="0"
+              max="100"
+              value={profile.gamification_level * 100}
+              onChange={(e) =>
+                setProfile({
+                  ...profile,
+                  gamification_level: parseInt(e.target.value) / 100,
+                })
+              }
+            />
+            <div className="range-labels">
+              <span>Professional</span>
+              <span>Playful</span>
+              <span>Full Game Mode</span>
+            </div>
+            <p className="help-text">
+              {profile.gamification_level > 0.7
+                ? 'High gamification - Lessons will be very playful with fun games'
+                : profile.gamification_level > 0.4
+                  ? 'Medium gamification - Balanced with occasional mini-challenges'
+                  : 'Low gamification - Professional and focused on practical learning'}
+            </p>
+          </div>
+
+          {/* Custom Instructions */}
+          <div className="form-group">
+            <label htmlFor="custom-instructions">
+              Custom Instructions (optional, advanced)
+            </label>
+            <textarea
+              id="custom-instructions"
+              value={profile.custom_instructions || ''}
+              onChange={(e) =>
+                setProfile({
+                  ...profile,
+                  custom_instructions: e.target.value || null,
+                })
+              }
+              placeholder="e.g., Focus on pronunciation, Be more patient with mistakes"
+              rows={4}
+            />
+            <p className="help-text">
+              These instructions will apply to all topics. For topic-specific instructions,
+              use the Topics page.
+            </p>
+          </div>
+
+          <div className="form-actions">
+            <button
+              className="save-button"
+              onClick={handleSave}
+              disabled={saving}
+            >
+              {saving ? 'Saving...' : 'Save Profile'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

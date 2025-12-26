@@ -11,6 +11,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "pydantic>=2.5.2",
     "firebase-admin>=7.1.0",
+    "pyyaml>=6.0.0",
 ]
 
 [project.scripts]
@@ -20,4 +21,5 @@ start = "uvicorn main:app --reload"
 dev-dependencies = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
+    "ruff>=0.14.10",
 ]

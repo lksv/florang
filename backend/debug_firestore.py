@@ -10,16 +10,15 @@ Usage:
     uv run python debug_firestore.py vocab <user_id>
 """
 
+import argparse
 import os
 import sys
-import argparse
-from datetime import datetime
-from dotenv import load_dotenv
-
-load_dotenv()
 
 import firebase_admin
+from dotenv import load_dotenv
 from firebase_admin import credentials, firestore
+
+load_dotenv()
 
 
 def get_firestore_client():
@@ -121,7 +120,7 @@ def show_messages(conversation_id: str):
 
         if raw_text:
             has_raw_text = True
-            print(f"\n[RAW TEXT PRESENT]:")
+            print("\n[RAW TEXT PRESENT]:")
             print(f"  {raw_text[:500]}{'...' if len(raw_text) > 500 else ''}")
 
             # Check for VOCAB markers
@@ -209,10 +208,10 @@ def insert_debug_conversation(user_id: str):
         messages_ref.add(msg)
         print(f"  Added message: {msg['id']} ({msg['role']})")
         if msg.get('rawText'):
-            print(f"    -> Has rawText with VOCAB markers")
+            print("    -> Has rawText with VOCAB markers")
 
     print(f"\nDone! Conversation ID: {conv_ref.id}")
-    print(f"You can view it in the History page or run:")
+    print("You can view it in the History page or run:")
     print(f"  uv run python debug_firestore.py messages {conv_ref.id}")
 
 
@@ -297,7 +296,7 @@ def show_toolcalls(conversation_id: str):
         print(f"ID: {doc.id}")
         print(f"Call ID: {call_id}")
         print(f"Function: {function_name}")
-        print(f"Arguments:")
+        print("Arguments:")
         for key, value in arguments.items():
             print(f"  {key}: {value}")
         print(f"Output: {output}")

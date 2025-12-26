@@ -38,6 +38,7 @@
   opacity: 0.9;
 }
 
+.practice-link,
 .history-link {
   padding: 8px 16px;
   font-size: 0.9rem;
@@ -48,11 +49,26 @@
   color: white;
   text-decoration: none;
   transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
+.practice-link:hover,
 .history-link:hover {
   background: rgba(255, 255, 255, 0.2);
   border-color: white;
+}
+
+.due-badge {
+  background: #ff6b6b;
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 10px;
+  min-width: 18px;
+  text-align: center;
 }
 
 .logout-btn {

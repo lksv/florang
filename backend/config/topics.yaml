@@ -1,0 +1,58 @@
+# Global topic definitions for English Tutor
+# These topics are available to all users
+
+topics:
+  - id: greeting
+    name: Greetings
+    description: Learn to say hello and introduce yourself
+    practicePhrases:
+      - "Hello! My name is..."
+      - "What is your name?"
+      - "How are you?"
+      - "I am fine, thank you."
+      - "Nice to meet you!"
+    additionalInstructions: |
+      Start by greeting the student and asking their name. Then practice basic greeting exchanges.
+
+  - id: colors
+    name: Colors
+    description: Learn color names
+    practicePhrases:
+      - "What color is this?"
+      - "My favorite color is..."
+      - "The sky is blue."
+      - "The grass is green."
+    additionalInstructions: |
+      Ask about their favorite color, then practice naming colors of common objects.
+
+  - id: animals
+    name: Animals
+    description: Talk about animals and pets
+    practicePhrases:
+      - "Do you have a pet?"
+      - "I like dogs/cats..."
+      - "What sound does a [animal] make?"
+      - "My favorite animal is..."
+    additionalInstructions: |
+      Talk about pets and favorite animals. Practice animal names and sounds.
+
+  - id: family
+    name: Family
+    description: Learn family vocabulary
+    practicePhrases:
+      - "This is my mother/father..."
+      - "I have a brother/sister."
+      - "How many people are in your family?"
+    additionalInstructions: |
+      Ask about their family members and practice family vocabulary.
+
+  - id: food
+    name: Food
+    description: Discuss favorite foods
+    practicePhrases:
+      - "I like pizza/ice cream..."
+      - "What is your favorite food?"
+      - "I am hungry/thirsty."
+      - "Can I have some water, please?"
+    additionalInstructions: |
+      Discuss favorite foods and practice polite requests.

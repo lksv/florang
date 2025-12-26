@@ -529,7 +529,11 @@ export default function TutorPage() {
       const offer = await pc.createOffer()
       await pc.setLocalDescription(offer)
 
-      const sdpResponse = await fetch('https://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview-2024-12-17', {
+      if (!session_config.model) {
+        throw new Error('Model not configured in session')
+      }
+
+      const sdpResponse = await fetch(`https://api.openai.com/v1/realtime?model=${session_config.model}`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${ephemeral_key}`,

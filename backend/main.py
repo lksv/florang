@@ -27,8 +27,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Get API key from environment
+# Get API key and model from environment
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY")
+OPENAI_REALTIME_MODEL = os.environ.get("OPENAI_REALTIME_MODEL")
+
+if not OPENAI_REALTIME_MODEL:
+    raise ValueError("OPENAI_REALTIME_MODEL environment variable must be set")
 
 
 class VocabularyReviewItem(BaseModel):
@@ -251,7 +255,7 @@ async def create_session(
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": "gpt-4o-realtime-preview-2024-12-17",
+                    "model": OPENAI_REALTIME_MODEL,
                     "voice": "shimmer",  # Friendly voice for kids
                 },
                 timeout=30.0
@@ -347,6 +351,7 @@ async def create_session(
 
     # Build session configuration
     session_config = {
+        "model": OPENAI_REALTIME_MODEL,
         "instructions": get_system_instructions(
             config.topic,
             config.difficulty,

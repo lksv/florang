@@ -205,6 +205,7 @@ export default function TutorPage() {
               <span className="due-badge">{vocabStats.dueNow}</span>
             )}
           </Link>
+          <Link to="/topics">Topics</Link>
           <Link to="/vocabulary">Vocabulary</Link>
           <Link to="/history">History</Link>
           <Link to="/settings">Settings</Link>

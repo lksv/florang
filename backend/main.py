@@ -6,12 +6,15 @@ FastAPI server for generating ephemeral keys and session configuration
 import os
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from typing import Annotated
 
 load_dotenv()
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import Optional
+
+from auth import get_current_user, CurrentUser
 
 app = FastAPI(title="English Tutor PoC API")
 
@@ -166,7 +169,10 @@ async def root():
 
 
 @app.post("/api/session/create", response_model=EphemeralKeyResponse)
-async def create_session(config: SessionConfig = SessionConfig()):
+async def create_session(
+    current_user: Annotated[CurrentUser, Depends(get_current_user)],
+    config: SessionConfig = SessionConfig()
+):
     """
     Create a new realtime session and return an ephemeral key.
     The ephemeral key allows the client to connect directly to OpenAI.

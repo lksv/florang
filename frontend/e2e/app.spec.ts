@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test.describe('English Tutor App', () => {
+test.describe('Florang App - Authentication Pages', () => {
   test.beforeEach(async ({ page }) => {
     // Mock the topics API
     await page.route('**/api/topics', async (route) => {
@@ -22,61 +22,55 @@ test.describe('English Tutor App', () => {
     })
   })
 
-  test('displays the app header', async ({ page }) => {
+  test('redirects to login page when not authenticated', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('English Tutor')
+    await expect(page).toHaveURL(/\/login/)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Welcome to Florang')
   })
 
-  test('shows topic dropdown with options', async ({ page }) => {
-    await page.goto('/')
-    const dropdown = page.getByLabel('Choose a topic')
-    await expect(dropdown).toBeVisible()
-
-    // Check topics are loaded by verifying option exists
-    await expect(dropdown.locator('option', { hasText: 'Greetings' })).toBeAttached()
-    await expect(dropdown.locator('option', { hasText: 'Colors' })).toBeAttached()
+  test('shows login form with email and password fields', async ({ page }) => {
+    await page.goto('/login')
+    await expect(page.getByLabel('Email')).toBeVisible()
+    await expect(page.getByLabel('Password')).toBeVisible()
+    await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible()
   })
 
-  test('shows start conversation button', async ({ page }) => {
-    await page.goto('/')
-    await expect(page.getByRole('button', { name: /start conversation/i })).toBeVisible()
+  test('shows Google sign in button on login page', async ({ page }) => {
+    await page.goto('/login')
+    await expect(page.getByRole('button', { name: /continue with google/i })).toBeVisible()
   })
 
-  test('shows not connected status initially', async ({ page }) => {
-    await page.goto('/')
-    await expect(page.getByText(/not connected/i)).toBeVisible()
+  test('has link to sign up from login page', async ({ page }) => {
+    await page.goto('/login')
+    const signUpLink = page.getByRole('link', { name: /sign up/i })
+    await expect(signUpLink).toBeVisible()
+    await signUpLink.click()
+    await expect(page).toHaveURL(/\/signup/)
   })
 
-  test('can select different topics', async ({ page }) => {
-    await page.goto('/')
-    const dropdown = page.getByLabel('Choose a topic')
-
-    await dropdown.selectOption('colors')
-    await expect(dropdown).toHaveValue('colors')
-
-    await dropdown.selectOption('animals')
-    await expect(dropdown).toHaveValue('animals')
+  test('shows signup form with confirm password field', async ({ page }) => {
+    await page.goto('/signup')
+    await expect(page.getByLabel('Email')).toBeVisible()
+    await expect(page.getByLabel('Password', { exact: true })).toBeVisible()
+    await expect(page.getByLabel('Confirm Password')).toBeVisible()
+    await expect(page.getByRole('button', { name: /create account/i })).toBeVisible()
   })
 
-  test('shows connecting state when starting conversation', async ({ page }) => {
-    // Mock session create to delay response
-    await page.route('**/api/session/create', async (route) => {
-      await new Promise((r) => setTimeout(r, 100))
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({
-          ephemeral_key: 'test-key',
-          session_config: { instructions: 'test' },
-        }),
-      })
-    })
+  test('has link to login from signup page', async ({ page }) => {
+    await page.goto('/signup')
+    const signInLink = page.getByRole('link', { name: /sign in/i })
+    await expect(signInLink).toBeVisible()
+    await signInLink.click()
+    await expect(page).toHaveURL(/\/login/)
+  })
 
-    await page.goto('/')
-    const button = page.getByRole('button', { name: /start conversation/i })
-    await button.click()
+  test('shows Google signup button on signup page', async ({ page }) => {
+    await page.goto('/signup')
+    await expect(page.getByRole('button', { name: /continue with google/i })).toBeVisible()
+  })
 
-    // Should show connecting state
-    await expect(page.getByText(/connecting/i)).toBeVisible()
+  test('signup page shows branding', async ({ page }) => {
+    await page.goto('/signup')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Join Florang')
   })
 })

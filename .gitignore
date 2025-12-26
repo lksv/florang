@@ -37,5 +37,13 @@ coverage/
 .coverage
 htmlcov/
 
+# Firebase service account keys
+*-firebase-adminsdk-*.json
+firebase-service-account.json
+
+# Playwright
+test-results/
+playwright-report/
+
 # Misc
 *.local

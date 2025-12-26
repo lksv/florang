@@ -1,6 +1,39 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import App from './App'
+import { AuthProvider } from './contexts/AuthContext'
+
+// Mock firebase
+vi.mock('./lib/firebase', () => ({
+  auth: {
+    onAuthStateChanged: vi.fn((callback) => {
+      callback(null)
+      return vi.fn()
+    }),
+  },
+  db: {},
+}))
+
+vi.mock('firebase/auth', () => ({
+  onAuthStateChanged: vi.fn((_auth, callback) => {
+    callback(null)
+    return vi.fn()
+  }),
+  signInWithEmailAndPassword: vi.fn(),
+  createUserWithEmailAndPassword: vi.fn(),
+  signInWithPopup: vi.fn(),
+  GoogleAuthProvider: vi.fn(),
+  signOut: vi.fn(),
+}))
+
+vi.mock('firebase/firestore', () => ({
+  doc: vi.fn(),
+  getDoc: vi.fn(),
+  setDoc: vi.fn(),
+  updateDoc: vi.fn(),
+  serverTimestamp: vi.fn(),
+}))
 
 // Mock fetch globally
 const mockFetch = vi.fn()
@@ -29,10 +62,22 @@ vi.stubGlobal('navigator', {
   },
 })
 
+function renderWithProviders(
+  ui: React.ReactElement,
+  { route = '/' } = {}
+) {
+  return render(
+    <MemoryRouter initialEntries={[route]}>
+      <AuthProvider>
+        {ui}
+      </AuthProvider>
+    </MemoryRouter>
+  )
+}
+
 describe('App', () => {
   beforeEach(() => {
     mockFetch.mockReset()
-    // Default mock for topics endpoint
     mockFetch.mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({
@@ -47,39 +92,51 @@ describe('App', () => {
     })
   })
 
-  it('renders header with title', async () => {
-    render(<App />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('English Tutor')
-  })
-
-  it('renders start conversation button', () => {
-    render(<App />)
-    expect(screen.getByRole('button', { name: /start conversation/i })).toBeInTheDocument()
-  })
-
-  it('shows not connected status initially', () => {
-    render(<App />)
-    expect(screen.getByText(/not connected/i)).toBeInTheDocument()
-  })
-
-  it('renders topic dropdown', () => {
-    render(<App />)
-    expect(screen.getByLabelText(/choose a topic/i)).toBeInTheDocument()
-  })
-
-  it('fetches topics on mount', async () => {
-    render(<App />)
+  it('redirects to login when not authenticated', async () => {
+    renderWithProviders(<App />)
 
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith('/api/topics')
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Welcome to Florang')
     })
   })
 
-  it('displays fetched topics in dropdown', async () => {
-    render(<App />)
+  it('shows sign in form on login page', async () => {
+    renderWithProviders(<App />, { route: '/login' })
 
     await waitFor(() => {
-      expect(screen.getByText(/Greetings - Learn to say hello/)).toBeInTheDocument()
+      expect(screen.getByText(/sign in to continue/i)).toBeInTheDocument()
+    })
+  })
+
+  it('shows sign up form on signup page', async () => {
+    renderWithProviders(<App />, { route: '/signup' })
+
+    await waitFor(() => {
+      expect(screen.getByText(/create an account/i)).toBeInTheDocument()
+    })
+  })
+
+  it('shows Google sign in button on login page', async () => {
+    renderWithProviders(<App />, { route: '/login' })
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument()
+    })
+  })
+
+  it('has link to sign up from login page', async () => {
+    renderWithProviders(<App />, { route: '/login' })
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /sign up/i })).toBeInTheDocument()
+    })
+  })
+
+  it('has link to login from sign up page', async () => {
+    renderWithProviders(<App />, { route: '/signup' })
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /sign in/i })).toBeInTheDocument()
     })
   })
 })

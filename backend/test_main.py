@@ -7,9 +7,20 @@ from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
 from main import app, get_system_instructions
+from auth import CurrentUser
 
 
 client = TestClient(app)
+
+
+def get_mock_user():
+    """Create a mock authenticated user for testing"""
+    return CurrentUser(
+        uid="test-user-123",
+        email="test@example.com",
+        name="Test User",
+        picture=None
+    )
 
 
 class TestHealthCheck:
@@ -94,14 +105,34 @@ class TestGetSystemInstructions:
 class TestCreateSession:
     """Tests for session creation endpoint"""
 
-    @patch("main.OPENAI_API_KEY", None)
-    def test_create_session_missing_api_key(self):
+    def test_create_session_missing_auth(self):
+        """Session creation requires authentication"""
         response = client.post("/api/session/create", json={})
+        assert response.status_code == 401
+        assert "Missing authorization token" in response.json()["detail"]
+
+    @patch("auth.verify_id_token")
+    @patch("main.OPENAI_API_KEY", None)
+    def test_create_session_missing_api_key(self, mock_verify):
+        mock_verify.return_value = {
+            "uid": "test-user-123",
+            "email": "test@example.com"
+        }
+        response = client.post(
+            "/api/session/create",
+            json={},
+            headers={"Authorization": "Bearer test-token"}
+        )
         assert response.status_code == 500
         assert "OPENAI_API_KEY not configured" in response.json()["detail"]
 
+    @patch("auth.verify_id_token")
     @patch("main.OPENAI_API_KEY", "test-api-key")
-    def test_create_session_success(self):
+    def test_create_session_success(self, mock_verify):
+        mock_verify.return_value = {
+            "uid": "test-user-123",
+            "email": "test@example.com"
+        }
         with patch("main.httpx.AsyncClient") as mock_client:
             mock_response = MagicMock()
             mock_response.status_code = 200
@@ -114,7 +145,8 @@ class TestCreateSession:
 
             response = client.post(
                 "/api/session/create",
-                json={"topic": "greeting", "difficulty": "beginner"}
+                json={"topic": "greeting", "difficulty": "beginner"},
+                headers={"Authorization": "Bearer test-token"}
             )
 
             assert response.status_code == 200
@@ -123,8 +155,13 @@ class TestCreateSession:
             assert "session_config" in data
             assert "instructions" in data["session_config"]
 
+    @patch("auth.verify_id_token")
     @patch("main.OPENAI_API_KEY", "test-api-key")
-    def test_create_session_openai_error(self):
+    def test_create_session_openai_error(self, mock_verify):
+        mock_verify.return_value = {
+            "uid": "test-user-123",
+            "email": "test@example.com"
+        }
         with patch("main.httpx.AsyncClient") as mock_client:
             mock_response = MagicMock()
             mock_response.status_code = 401
@@ -133,7 +170,11 @@ class TestCreateSession:
                 return_value=mock_response
             )
 
-            response = client.post("/api/session/create", json={})
+            response = client.post(
+                "/api/session/create",
+                json={},
+                headers={"Authorization": "Bearer test-token"}
+            )
 
             assert response.status_code == 401
             assert "OpenAI API error" in response.json()["detail"]

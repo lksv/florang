@@ -2,7 +2,8 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
 import LoginPage from './pages/LoginPage'
 import SignUpPage from './pages/SignUpPage'
-import TutorPage from './pages/TutorPage'
+import ConversationPage from './pages/ConversationPage'
+import TopicsSelectionPage from './pages/TopicsSelectionPage'
 import VocabularyPage from './pages/VocabularyPage'
 import HistoryPage from './pages/HistoryPage'
 import PracticePage from './pages/PracticePage'
@@ -55,7 +56,15 @@ function App() {
         path="/"
         element={
           <ProtectedRoute>
-            <TutorPage />
+            <TopicsSelectionPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/conversation/:topicId"
+        element={
+          <ProtectedRoute>
+            <ConversationPage />
           </ProtectedRoute>
         }
       />

@@ -11,6 +11,7 @@ export interface StudentProfile {
   custom_instructions?: string | null
   vad_threshold?: number
   vad_silence_duration_ms?: number
+  input_mode: 'ptt' | 'vad'
 }
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'

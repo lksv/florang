@@ -16,7 +16,7 @@ from firebase_admin import firestore
 from pydantic import BaseModel
 
 from auth import CurrentUser, get_current_user
-from credit_calculator import CreditUsage, format_credits, ConversationCredits
+from credit_calculator import CreditUsage, format_credits
 from models import (
     InstructionContext,
     LessonMission,
@@ -88,6 +88,7 @@ class ProfileResponse(BaseModel):
     custom_instructions: Optional[str] = None
     vad_threshold: float
     vad_silence_duration_ms: int
+    input_mode: str
 
 
 class ProfileUpdate(BaseModel):
@@ -99,6 +100,7 @@ class ProfileUpdate(BaseModel):
     custom_instructions: Optional[str] = None
     vad_threshold: Optional[float] = None
     vad_silence_duration_ms: Optional[int] = None
+    input_mode: Optional[str] = None
 
 
 class CustomTopicCreate(BaseModel):
@@ -146,7 +148,8 @@ async def get_student_profile(user_id: str) -> tuple[StudentProfile, str | None]
             interests=profile_data.get('interests', []),
             gamification_level=profile_data.get('gamificationLevel', 0.8),
             vad_threshold=profile_data.get('vadThreshold', 0.7),
-            vad_silence_duration_ms=profile_data.get('vadSilenceDurationMs', 750)
+            vad_silence_duration_ms=profile_data.get('vadSilenceDurationMs', 750),
+            input_mode=profile_data.get('inputMode', 'ptt')
         )
         custom_instructions = profile_data.get('customInstructions')
 
@@ -167,7 +170,8 @@ async def save_student_profile(user_id: str, profile: StudentProfile, custom_ins
         'interests': profile.interests,
         'gamificationLevel': profile.gamification_level,
         'vadThreshold': profile.vad_threshold,
-        'vadSilenceDurationMs': profile.vad_silence_duration_ms
+        'vadSilenceDurationMs': profile.vad_silence_duration_ms,
+        'inputMode': profile.input_mode
     }
 
     if custom_instructions is not None:
@@ -572,7 +576,8 @@ async def get_profile(
         gamification_level=profile.gamification_level,
         custom_instructions=custom_instructions,
         vad_threshold=profile.vad_threshold,
-        vad_silence_duration_ms=profile.vad_silence_duration_ms
+        vad_silence_duration_ms=profile.vad_silence_duration_ms,
+        input_mode=profile.input_mode
     )
 
 
@@ -598,6 +603,8 @@ async def update_profile(
         profile.vad_threshold = updates.vad_threshold
     if updates.vad_silence_duration_ms is not None:
         profile.vad_silence_duration_ms = updates.vad_silence_duration_ms
+    if updates.input_mode is not None:
+        profile.input_mode = updates.input_mode
 
     # Get custom_instructions (use update if provided, else keep current)
     custom_instructions = updates.custom_instructions if updates.custom_instructions is not None else current_custom_instructions

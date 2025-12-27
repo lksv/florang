@@ -42,6 +42,7 @@ export function useWebRTC(options: UseWebRTCOptions) {
   const peerConnectionRef = useRef<RTCPeerConnection | null>(null)
   const dataChannelRef = useRef<RTCDataChannel | null>(null)
   const audioElementRef = useRef<HTMLAudioElement | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
 
   const connect = useCallback(async () => {
     setIsConnecting(true)
@@ -93,7 +94,16 @@ export function useWebRTC(options: UseWebRTCOptions) {
         audioEl.srcObject = event.streams[0]
       }
 
-      const mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // Get media stream with echo cancellation enabled
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        }
+      })
+      mediaStreamRef.current = mediaStream
+
       mediaStream.getTracks().forEach(track => {
         pc.addTrack(track, mediaStream)
       })
@@ -121,23 +131,7 @@ export function useWebRTC(options: UseWebRTCOptions) {
         console.log('🔧 Sending session.update with tools:', sessionUpdate.session.tools?.length || 0, 'tools')
         console.log('🔧 Tool names:', sessionUpdate.session.tools?.map((t: { name: string }) => t.name))
         dc.send(JSON.stringify(sessionUpdate))
-
-        setTimeout(() => {
-          dc.send(JSON.stringify({
-            type: 'conversation.item.create',
-            item: {
-              type: 'message',
-              role: 'user',
-              content: [{
-                type: 'input_text',
-                text: 'Hello! Please greet me and introduce yourself as my English tutor.'
-              }]
-            }
-          }))
-          setTimeout(() => {
-            dc.send(JSON.stringify({ type: 'response.create' }))
-          }, 100)
-        }, 500)
+        // response.create is triggered by onSessionReady callback after session.updated event
       }
 
       dc.onmessage = onServerEvent
@@ -174,18 +168,45 @@ export function useWebRTC(options: UseWebRTCOptions) {
   }, [userId, userToken, topic, inputMode, vocabReviewItemsRef, onServerEvent, onConnected, onError, startConversation])
 
   const disconnect = useCallback(async () => {
+    // Close data channel
     if (dataChannelRef.current) {
-      dataChannelRef.current.close()
+      try {
+        dataChannelRef.current.close()
+      } catch (err) {
+        console.error('Error closing data channel:', err)
+      }
       dataChannelRef.current = null
     }
+
+    // Stop all media tracks (microphone)
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => {
+        track.stop()
+      })
+      mediaStreamRef.current = null
+    }
+
+    // Close peer connection
     if (peerConnectionRef.current) {
-      peerConnectionRef.current.close()
+      try {
+        peerConnectionRef.current.close()
+      } catch (err) {
+        console.error('Error closing peer connection:', err)
+      }
       peerConnectionRef.current = null
     }
+
+    // Clean up audio element
     if (audioElementRef.current) {
-      audioElementRef.current.srcObject = null
+      try {
+        audioElementRef.current.pause()
+        audioElementRef.current.srcObject = null
+      } catch (err) {
+        console.error('Error cleaning up audio element:', err)
+      }
       audioElementRef.current = null
     }
+
     itemOrderRef.current.clear()
     orderCounterRef.current = 0
     setIsConnected(false)

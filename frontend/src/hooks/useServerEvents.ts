@@ -40,6 +40,7 @@ export interface UseServerEventsOptions {
     cachedTokens: number
   }, itemId?: string) => void
   onAudioDuration?: (seconds: number, itemId: string) => void
+  onSessionReady?: () => void
 }
 
 export function useServerEvents(options: UseServerEventsOptions) {
@@ -61,6 +62,7 @@ export function useServerEvents(options: UseServerEventsOptions) {
     onVocabDetected,
     onCreditsUsed,
     onAudioDuration,
+    onSessionReady,
   } = options
 
   const [pendingToolCallCount, setPendingToolCallCount] = useState(0)
@@ -293,12 +295,15 @@ export function useServerEvents(options: UseServerEventsOptions) {
 
         case 'session.updated':
           console.log('Session updated')
+          onSessionReady?.()
           break
 
         case 'conversation.item.created':
           if (data.item?.id) {
-            orderCounterRef.current += 1
-            itemOrderRef.current.set(data.item.id, orderCounterRef.current)
+            if (!itemOrderRef.current.has(data.item.id)) {
+              orderCounterRef.current += 1
+              itemOrderRef.current.set(data.item.id, orderCounterRef.current)
+            }
           }
           break
 
@@ -474,7 +479,7 @@ export function useServerEvents(options: UseServerEventsOptions) {
     } catch (e) {
       console.error('Failed to parse server event:', e)
     }
-  }, [saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall, setResponseActive, onMessage, onPartialUser, onPartialAssistant, onError, orderCounterRef, itemOrderRef, conversationIdRef, onCreditsUsed, onAudioDuration])
+  }, [saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall, setResponseActive, onMessage, onPartialUser, onPartialAssistant, onError, orderCounterRef, itemOrderRef, conversationIdRef, onCreditsUsed, onAudioDuration, onSessionReady])
 
   const clearPendingQueues = useCallback(() => {
     // Clear pending transcript timeouts, queues, and pending tool calls

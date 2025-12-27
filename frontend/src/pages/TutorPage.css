@@ -28,6 +28,14 @@
   color: var(--ink);
 }
 
+.logo-link {
+  text-decoration: none;
+}
+
+.logo-link:hover h1 {
+  opacity: 0.8;
+}
+
 .header-left p {
   font-size: 0.85rem;
   letter-spacing: 0.12em;
@@ -72,6 +80,8 @@
 .history-link,
 .topics-link,
 .settings-link,
+.nav-link,
+.back-to-topics-btn,
 .logout-btn {
   display: inline-flex;
   align-items: center;
@@ -179,6 +189,26 @@
   background: #f3efe7;
   cursor: not-allowed;
   color: rgba(31, 43, 42, 0.5);
+}
+
+.current-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.current-topic h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  color: var(--ink);
+  font-family: var(--font-serif);
+}
+
+.current-topic p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  line-height: 1.4;
 }
 
 .mode-card {

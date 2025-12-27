@@ -1,28 +1,38 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
-import { Link } from 'react-router-dom'
+import { useParams, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { getVocabularyStats, type VocabularyStats, type VocabularyItem } from '../services/vocabularyService'
+import { getProfile, type StudentProfile } from '../services/profileService'
 import { useConversation, type Message } from '../hooks/useConversation'
 import { usePTT } from '../hooks/usePTT'
 import { useServerEvents } from '../hooks/useServerEvents'
 import { useWebRTC } from '../hooks/useWebRTC'
+import { AppHeader } from '../components/AppHeader'
 import { MessageList } from '../components/tutor/MessageList'
 import { SetupPanel, type Topic } from '../components/tutor/SetupPanel'
 import { TalkDock } from '../components/tutor/TalkDock'
 import './TutorPage.css'
 
 const API_URL = import.meta.env.VITE_API_URL || ''
+const DEFAULT_TOPIC = 'greeting'
 
-export default function TutorPage() {
+export default function ConversationPage() {
   const { user, logout } = useAuth()
+  const { topicId } = useParams<{ topicId: string }>()
+  const navigate = useNavigate()
+
   const [messages, setMessages] = useState<Message[]>([])
   const [currentUserText, setCurrentUserText] = useState('')
   const [currentAssistantText, setCurrentAssistantText] = useState('')
-  const [selectedTopic, setSelectedTopic] = useState('greeting')
   const [error, setError] = useState<string | null>(null)
   const [topics, setTopics] = useState<Topic[]>([])
   const [vocabStats, setVocabStats] = useState<VocabularyStats | null>(null)
   const [detectedVocabCount, setDetectedVocabCount] = useState(0)
+  const [profile, setProfile] = useState<StudentProfile | null>(null)
+  const [profileLoaded, setProfileLoaded] = useState(false)
+
+  // Find current topic
+  const currentTopic = topics.find(t => t.id === topicId)
 
   // Refs shared across hooks
   const itemOrderRef = useRef<Map<string, number>>(new Map())
@@ -37,7 +47,7 @@ export default function TutorPage() {
   const conversation = useConversation({
     userId: user?.uid,
     user,
-    topic: selectedTopic,
+    topic: topicId || DEFAULT_TOPIC,
     conversationIdRef,
     onVocabDetected: () => setDetectedVocabCount(prev => prev + 1),
   })
@@ -71,10 +81,35 @@ export default function TutorPage() {
       return
     }
 
+    const messageId = (() => {
+      if (globalThis.crypto?.getRandomValues) {
+        const bytes = new Uint8Array(16)
+        globalThis.crypto.getRandomValues(bytes)
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+      }
+      return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 10)}`.slice(0, 32)
+    })()
+
+    orderCounterRef.current += 1
+    const order = orderCounterRef.current
+    itemOrderRef.current.set(messageId, order)
+
+    const userMessage: Message = {
+      id: messageId,
+      role: 'user',
+      text: text,
+      timestamp: new Date(),
+      order,
+    }
+
+    handleMessage(userMessage)
+    conversation.saveMessage(userMessage)
+
     // Send the text message
     dc.send(JSON.stringify({
       type: 'conversation.item.create',
       item: {
+        id: messageId,
         type: 'message',
         role: 'user',
         content: [{
@@ -86,19 +121,20 @@ export default function TutorPage() {
 
     // Trigger response
     dc.send(JSON.stringify({ type: 'response.create' }))
-  }, [])
+  }, [conversation, handleMessage])
 
   // Create PTT hook
   const ptt = usePTT({
     isConnectedRef,
     dataChannelRef,
     textInputFocusedRef,
+    inputMode: profile?.input_mode || 'ptt',
   })
 
   // Server events hook
   const serverEvents = useServerEvents({
     userId: user?.uid,
-    topic: selectedTopic,
+    topic: topicId || DEFAULT_TOPIC,
     conversationIdRef,
     itemOrderRef,
     orderCounterRef,
@@ -115,13 +151,21 @@ export default function TutorPage() {
     // Credit tracking callbacks
     onCreditsUsed: conversation.handleCreditsUsed,
     onAudioDuration: conversation.handleAudioDuration,
+    // Trigger initial AI greeting after session is ready
+    onSessionReady: useCallback(() => {
+      const dc = dataChannelRef.current
+      if (dc && dc.readyState === 'open') {
+        console.log('🚀 Session ready, triggering initial response')
+        dc.send(JSON.stringify({ type: 'response.create' }))
+      }
+    }, []),
   })
 
   // WebRTC hook
   const webrtc = useWebRTC({
     userId: user?.uid,
     userToken: useCallback(async () => await user?.getIdToken(), [user]),
-    topic: selectedTopic,
+    topic: topicId || DEFAULT_TOPIC,
     inputMode: ptt.inputMode,
     vocabReviewItemsRef,
     itemOrderRef,
@@ -136,19 +180,21 @@ export default function TutorPage() {
     },
     onDisconnected: () => {
       isConnectedRef.current = false
-      conversation.endCurrentConversation('completed').then(() => {
-        serverEvents.clearPendingQueues()
-        ptt.setResponseActive(false)
-        setCurrentUserText('')
-        setCurrentAssistantText('')
-        // Refresh vocabulary stats
-        if (user?.uid) {
-          getVocabularyStats(user.uid)
-            .then(setVocabStats)
-            .catch(err => console.error('Failed to refresh vocab stats:', err))
-        }
-        vocabReviewItemsRef.current = []
-      })
+      conversation.endCurrentConversation('completed')
+        .then(() => {
+          serverEvents.clearPendingQueues()
+          ptt.setResponseActive(false)
+          setCurrentUserText('')
+          setCurrentAssistantText('')
+          // Refresh vocabulary stats
+          if (user?.uid) {
+            getVocabularyStats(user.uid)
+              .then(setVocabStats)
+              .catch(err => console.error('Failed to refresh vocab stats:', err))
+          }
+          vocabReviewItemsRef.current = []
+        })
+        .catch(err => console.error('Failed to end conversation:', err))
     },
     onError: setError,
     startConversation: conversation.startConversation,
@@ -183,6 +229,26 @@ export default function TutorPage() {
     }
   }, [user])
 
+  // Load profile for input mode
+  useEffect(() => {
+    const loadProfile = async () => {
+      try {
+        setProfileLoaded(false)
+        const token = await user?.getIdToken()
+        if (!token) return
+
+        const data = await getProfile(token)
+        setProfile(data)
+      } catch (err) {
+        console.error('Failed to load profile:', err)
+      }
+    }
+
+    if (user) {
+      loadProfile().finally(() => setProfileLoaded(true))
+    }
+  }, [user])
+
   // Load vocabulary stats
   useEffect(() => {
     if (user?.uid) {
@@ -192,28 +258,58 @@ export default function TutorPage() {
     }
   }, [user?.uid])
 
+  // Auto-connect when page loads
+  const hasAttemptedConnectRef = useRef(false)
+
+  // Reset connect attempt when topicId changes
+  useEffect(() => {
+    hasAttemptedConnectRef.current = false
+  }, [topicId])
+
+  useEffect(() => {
+    if (!profileLoaded) return
+    if (topicId && !webrtc.isConnected && !webrtc.isConnecting && !hasAttemptedConnectRef.current) {
+      hasAttemptedConnectRef.current = true
+      webrtc.connect()
+    }
+  }, [profileLoaded, topicId, webrtc.isConnected, webrtc.isConnecting, webrtc.connect])
+
+  // Keep disconnect function in ref so cleanup always has the latest
+  const disconnectRef = useRef(webrtc.disconnect)
+  useEffect(() => {
+    disconnectRef.current = webrtc.disconnect
+  }, [webrtc.disconnect])
+
+  // Cleanup on unmount (navigation away)
+  useEffect(() => {
+    return () => {
+      // Only disconnect if we're actually connected
+      if (isConnectedRef.current) {
+        disconnectRef.current()
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Redirect if no topicId
+  useEffect(() => {
+    if (!topicId) {
+      navigate('/')
+    }
+  }, [topicId, navigate])
+
+  const handleBackToTopics = () => {
+    navigate('/')
+  }
+
   return (
     <div className="tutor-page">
-      <header className="header">
-        <div className="header-left">
-          <h1>Florang</h1>
-        </div>
-        <div className="header-right">
-          <Link to="/practice" className="practice-link">
-            Practice
-            {vocabStats && vocabStats.dueNow > 0 && (
-              <span className="due-badge">{vocabStats.dueNow}</span>
-            )}
-          </Link>
-          <Link to="/topics">Topics</Link>
-          <Link to="/vocabulary">Vocabulary</Link>
-          <Link to="/history">History</Link>
-          <Link to="/settings">Settings</Link>
-          <button onClick={logout} className="logout-btn">
-            Sign Out
-          </button>
-        </div>
-      </header>
+      <AppHeader
+        onLogout={logout}
+        showBackToTopics={true}
+        onBackToTopics={handleBackToTopics}
+        vocabStats={vocabStats}
+      />
 
       <main className="main">
         {error && (
@@ -225,15 +321,7 @@ export default function TutorPage() {
 
         <div className="studio-grid">
           <SetupPanel
-            topics={topics}
-            selectedTopic={selectedTopic}
-            onTopicChange={setSelectedTopic}
-            inputMode={ptt.inputMode}
-            onModeChange={ptt.setInputMode}
-            isConnected={webrtc.isConnected}
-            isConnecting={webrtc.isConnecting}
-            onConnect={webrtc.connect}
-            vocabStats={vocabStats}
+            currentTopic={currentTopic}
           />
 
           <section className="chat-panel">

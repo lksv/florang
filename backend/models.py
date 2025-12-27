@@ -23,6 +23,7 @@ class StudentProfile:
         gamification_level: How playful the lessons should be (0.0-1.0)
         vad_threshold: Voice Activity Detection sensitivity (0.0-1.0)
         vad_silence_duration_ms: Milliseconds of silence before turn ends (200-2000)
+        input_mode: User's preferred input mode (ptt or vad)
     """
     level: str = "beginner"  # "beginner", "elementary", "intermediate"
     age_group: str = "child"  # "child" (6-12), "teen" (13-17), "adult" (18+)
@@ -30,6 +31,7 @@ class StudentProfile:
     gamification_level: float = 0.8  # 0.0 (formal) to 1.0 (pure game)
     vad_threshold: float = 0.7  # VAD sensitivity (0.0-1.0)
     vad_silence_duration_ms: int = 750  # Silence before turn ends (ms)
+    input_mode: str = "ptt"  # "ptt" (push-to-talk) or "vad" (voice activity detection)
 
     def __post_init__(self):
         # Clamp gamification_level to valid range
@@ -50,6 +52,11 @@ class StudentProfile:
         valid_age_groups = ["child", "teen", "adult"]
         if self.age_group not in valid_age_groups:
             self.age_group = "child"
+
+        # Validate input_mode
+        valid_input_modes = ["ptt", "vad"]
+        if self.input_mode not in valid_input_modes:
+            self.input_mode = "ptt"
 
 
 @dataclass

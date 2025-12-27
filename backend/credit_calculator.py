@@ -7,7 +7,6 @@ Pricing is loaded from ../CREDIT_RATES.json (shared configuration)
 """
 
 from dataclasses import dataclass
-from typing import Optional
 import json
 from pathlib import Path
 

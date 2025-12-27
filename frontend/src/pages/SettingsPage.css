@@ -304,6 +304,73 @@
   line-height: 1.5;
 }
 
+/* Input Mode Options */
+.input-mode-options {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.mode-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1.25rem;
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: white;
+}
+
+.mode-option:hover {
+  border-color: rgba(47, 127, 111, 0.4);
+  box-shadow: 0 4px 12px rgba(31, 43, 42, 0.08);
+}
+
+.mode-option.selected {
+  border-color: var(--accent-2);
+  background: #eaf4ef;
+  box-shadow: 0 4px 16px rgba(47, 127, 111, 0.15);
+}
+
+.mode-option input[type='radio'] {
+  margin-top: 0.15rem;
+  accent-color: var(--accent-2);
+  width: 1.2rem;
+  height: 1.2rem;
+  flex-shrink: 0;
+}
+
+.mode-option-content {
+  flex: 1;
+}
+
+.mode-option-content strong {
+  display: block;
+  font-size: 1.05rem;
+  color: var(--ink);
+  margin-bottom: 0.35rem;
+}
+
+.mode-option-content p {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
+
+.setting-note {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  background: #f9f7f2;
+  border-left: 3px solid rgba(240, 140, 110, 0.5);
+  border-radius: 8px;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
 /* Credit Summary inside Accordion */
 .credit-summary {
   background: #f9f7f2;

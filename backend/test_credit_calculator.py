@@ -11,7 +11,7 @@ Based on OpenAI Realtime API pricing (December 2025):
 """
 
 import pytest
-from credit_calculator import CreditUsage, CREDIT_RATES, format_credits, format_duration, ConversationCredits
+from credit_calculator import CreditUsage, format_credits, format_duration, ConversationCredits
 
 
 def test_calculate_text_input_tokens_credits():

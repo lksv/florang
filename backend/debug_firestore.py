@@ -75,7 +75,7 @@ def list_conversations(limit: int = 10):
         # Credit/Usage information
         total_credits = data.get('totalCredits')
         if total_credits is not None:
-            print(f"  --- CREDIT USAGE ---")
+            print("  --- CREDIT USAGE ---")
             print(f"  totalCredits: {total_credits}")
             print(f"  totalTokens: {data.get('totalTokens', 'N/A')}")
             print(f"  inputTokens: {data.get('inputTokens', 'N/A')}")
@@ -86,7 +86,7 @@ def list_conversations(limit: int = 10):
             print(f"  audioDurationSeconds: {data.get('audioDurationSeconds', 'N/A')}")
             print(f"  functionCallCount: {data.get('functionCallCount', 'N/A')}")
         else:
-            print(f"  (No credit usage data - conversation created before credit tracking)")
+            print("  (No credit usage data - conversation created before credit tracking)")
         print()
 
     if count == 0:
@@ -120,7 +120,7 @@ def show_messages(conversation_id: str):
     # Show credit usage at conversation level
     total_credits = conv_data.get('totalCredits')
     if total_credits is not None:
-        print(f"\n--- CONVERSATION CREDIT USAGE ---")
+        print("\n--- CONVERSATION CREDIT USAGE ---")
         print(f"totalCredits: {total_credits}")
         print(f"totalTokens: {conv_data.get('totalTokens', 'N/A')}")
         print(f"inputTokens: {conv_data.get('inputTokens', 'N/A')}")
@@ -132,21 +132,20 @@ def show_messages(conversation_id: str):
         print(f"functionCallCount: {conv_data.get('functionCallCount', 'N/A')}")
 
         # Calculate credit breakdown
-        total_tokens = conv_data.get('totalTokens', 0)
         input_tokens = conv_data.get('inputTokens', 0)
         output_tokens = conv_data.get('outputTokens', 0)
         cached_tokens = conv_data.get('cachedTokens', 0)
         input_audio = conv_data.get('inputAudioTokens', 0)
         output_audio = conv_data.get('outputAudioTokens', 0)
 
-        print(f"\n--- TOKEN BREAKDOWN ---")
+        print("\n--- TOKEN BREAKDOWN ---")
         print(f"Text input tokens: {input_tokens - cached_tokens} (excluding cached)")
         print(f"Cached tokens: {cached_tokens}")
         print(f"Text output tokens: {output_tokens - output_audio}")
         print(f"Audio input tokens: {input_audio}")
         print(f"Audio output tokens: {output_audio}")
     else:
-        print(f"\n(No credit usage data - conversation created before credit tracking)")
+        print("\n(No credit usage data - conversation created before credit tracking)")
     print()
 
     # Get messages
@@ -174,7 +173,7 @@ def show_messages(conversation_id: str):
         msg_credits = data.get('creditsConsumed')
         if msg_credits is not None:
             total_message_credits += msg_credits
-            print(f"\n[MESSAGE CREDIT USAGE]:")
+            print("\n[MESSAGE CREDIT USAGE]:")
             print(f"  creditsConsumed: {msg_credits}")
             print(f"  totalTokens: {data.get('totalTokens', 'N/A')}")
             print(f"  inputTokens: {data.get('inputTokens', 'N/A')}")
@@ -420,13 +419,13 @@ def create_user(email: str, password: str):
             password=password,
             email_verified=True
         )
-        print(f"✅ Successfully created user!")
+        print("✅ Successfully created user!")
         print(f"  UID: {user.uid}")
         print(f"  Email: {user.email}")
         print(f"  Email Verified: {user.email_verified}")
     except auth.EmailAlreadyExistsError:
         print(f"❌ ERROR: User with email '{email}' already exists!")
-        print(f"\nTo update password, use:")
+        print("\nTo update password, use:")
         print(f"  uv run python debug_firestore.py set-password {email} <new_password>")
     except Exception as e:
         print(f"❌ ERROR: {e}")
@@ -443,17 +442,17 @@ def verify_user(email: str, password: str):
 
     try:
         user = auth.get_user_by_email(email)
-        print(f"✅ User exists!")
+        print("✅ User exists!")
         print(f"  UID: {user.uid}")
         print(f"  Email: {user.email}")
         print(f"  Email Verified: {user.email_verified}")
         print(f"  Disabled: {user.disabled}")
-        print(f"\n⚠️  Note: Firebase Admin SDK cannot verify passwords.")
-        print(f"   Password verification only works through client SDKs.")
-        print(f"   Use the frontend to test login with this password.")
+        print("\n⚠️  Note: Firebase Admin SDK cannot verify passwords.")
+        print("   Password verification only works through client SDKs.")
+        print("   Use the frontend to test login with this password.")
     except auth.UserNotFoundError:
         print(f"❌ User with email '{email}' not found!")
-        print(f"\nTo create this user, run:")
+        print("\nTo create this user, run:")
         print(f"  uv run python debug_firestore.py create-user {email} {password}")
     except Exception as e:
         print(f"❌ ERROR: {e}")
@@ -471,12 +470,12 @@ def set_password(email: str, password: str):
     try:
         user = auth.get_user_by_email(email)
         auth.update_user(user.uid, password=password)
-        print(f"✅ Successfully updated password!")
+        print("✅ Successfully updated password!")
         print(f"  UID: {user.uid}")
         print(f"  Email: {user.email}")
     except auth.UserNotFoundError:
         print(f"❌ User with email '{email}' not found!")
-        print(f"\nTo create this user, run:")
+        print("\nTo create this user, run:")
         print(f"  uv run python debug_firestore.py create-user {email} {password}")
     except Exception as e:
         print(f"❌ ERROR: {e}")

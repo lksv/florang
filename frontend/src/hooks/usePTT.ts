@@ -7,10 +7,10 @@ export interface UsePTTOptions {
   isConnectedRef: React.MutableRefObject<boolean>
   dataChannelRef: React.MutableRefObject<RTCDataChannel | null>
   textInputFocusedRef?: React.MutableRefObject<boolean>
+  inputMode: 'vad' | 'ptt'  // Input mode is now passed as prop
 }
 
-export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef }: UsePTTOptions) {
-  const [inputMode, setInputMode] = useState<'vad' | 'ptt'>('ptt') // Default to push-to-talk
+export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef, inputMode }: UsePTTOptions) {
   const [isPttPressed, setIsPttPressed] = useState(false)
   const isResponseActiveRef = useRef(false) // Track if AI is currently responding
   const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -107,7 +107,6 @@ export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef }: 
 
   return {
     inputMode,
-    setInputMode,
     isPttPressed,
     handlePttMouseDown,
     handlePttMouseUp,

@@ -33,12 +33,14 @@ export default function SettingsPage() {
     interests: [],
     gamification_level: 0.8,
     custom_instructions: null,
+    input_mode: 'ptt',
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [newInterest, setNewInterest] = useState('')
+  const [inputModeAccordionOpen, setInputModeAccordionOpen] = useState(false)
   const [vadAccordionOpen, setVadAccordionOpen] = useState(false)
   const [creditsAccordionOpen, setCreditsAccordionOpen] = useState(false)
   const [creditSummary, setCreditSummary] = useState<CreditSummary | null>(null)
@@ -307,6 +309,70 @@ export default function SettingsPage() {
               These instructions will apply to all topics. For topic-specific instructions,
               use the Topics page.
             </p>
+          </div>
+
+          {/* Input Mode Selection (Accordion) */}
+          <div className="accordion-section">
+            <button
+              type="button"
+              className={`accordion-header ${inputModeAccordionOpen ? 'open' : ''}`}
+              onClick={() => setInputModeAccordionOpen(!inputModeAccordionOpen)}
+            >
+              <span className="accordion-title">🎙️ Input Mode</span>
+              <span className="accordion-icon">{inputModeAccordionOpen ? '−' : '+'}</span>
+            </button>
+
+            {inputModeAccordionOpen && (
+              <div className="accordion-content">
+                <p className="accordion-description">
+                  Choose how you want to talk to the tutor during conversations.
+                </p>
+
+                <div className="input-mode-options">
+                  <label className={`mode-option ${profile.input_mode === 'ptt' ? 'selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="inputMode"
+                      value="ptt"
+                      checked={profile.input_mode === 'ptt'}
+                      onChange={(e) =>
+                        setProfile({
+                          ...profile,
+                          input_mode: e.target.value as 'ptt' | 'vad',
+                        })
+                      }
+                    />
+                    <div className="mode-option-content">
+                      <strong>🎤 Hold-to-talk (Push-to-Talk)</strong>
+                      <p>Push-to-talk keeps audio clean. Hold Space to speak.</p>
+                    </div>
+                  </label>
+
+                  <label className={`mode-option ${profile.input_mode === 'vad' ? 'selected' : ''}`}>
+                    <input
+                      type="radio"
+                      name="inputMode"
+                      value="vad"
+                      checked={profile.input_mode === 'vad'}
+                      onChange={(e) =>
+                        setProfile({
+                          ...profile,
+                          input_mode: e.target.value as 'ptt' | 'vad',
+                        })
+                      }
+                    />
+                    <div className="mode-option-content">
+                      <strong>🎙️ Voice Detection</strong>
+                      <p>Hands-free mode works best in a quiet room.</p>
+                    </div>
+                  </label>
+                </div>
+
+                <p className="setting-note">
+                  This setting applies to all conversations. You can change it anytime.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Advanced Voice Detection Settings (Accordion) */}

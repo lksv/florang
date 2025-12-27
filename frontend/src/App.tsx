@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import LoginPage from './pages/LoginPage'
 import SignUpPage from './pages/SignUpPage'
 import ConversationPage from './pages/ConversationPage'
@@ -10,6 +11,7 @@ import PracticePage from './pages/PracticePage'
 import SettingsPage from './pages/SettingsPage'
 import TopicsPage from './pages/TopicsPage'
 import './App.css'
+import './components/ErrorBoundary.css'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -51,6 +53,7 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 
 function App() {
   return (
+    <ErrorBoundary>
     <Routes>
       <Route
         path="/"
@@ -126,6 +129,7 @@ function App() {
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </ErrorBoundary>
   )
 }
 

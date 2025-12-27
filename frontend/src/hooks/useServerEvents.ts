@@ -1,4 +1,4 @@
-import { useRef, useCallback, useState } from 'react'
+import { useRef, useCallback, useState, useEffect } from 'react'
 import {
   addToolCall,
   updateMessage,
@@ -81,6 +81,17 @@ export function useServerEvents(options: UseServerEventsOptions) {
     }
   }>>([])
   const lastAssistantItemIdRef = useRef<string | null>(null)  // Track last assistant message for credits
+  // Track pending message saves to avoid race conditions with updateMessage
+  const pendingSavesRef = useRef<Map<string, Promise<void>>>(new Map())
+
+  // Helper to wait for pending save to complete before updating
+  const waitForPendingSave = async (messageId: string): Promise<void> => {
+    const pendingSave = pendingSavesRef.current.get(messageId)
+    if (pendingSave) {
+      await pendingSave
+      pendingSavesRef.current.delete(messageId)
+    }
+  }
 
   // Handle function calls from the AI
   const handleFunctionCall = useCallback(async (
@@ -207,9 +218,12 @@ export function useServerEvents(options: UseServerEventsOptions) {
           }
           onMessage(updatedMessage)
 
-          // Update in Firestore (with retry logic for race conditions)
+          // Update in Firestore - wait for pending save to complete first
           if (conversationIdRef.current) {
             try {
+              // Wait for initial save to complete before updating
+              await waitForPendingSave(messageId)
+
               const updates: {
                 modelTranscript: string
                 confidence: string
@@ -331,7 +345,10 @@ export function useServerEvents(options: UseServerEventsOptions) {
 
             onMessage(userMessage)
             onPartialUser('')
-            saveMessage(userMessage)
+
+            // Save message and track the promise to avoid race conditions
+            const savePromise = saveMessage(userMessage)
+            pendingSavesRef.current.set(itemId, savePromise)
 
             // Check if there's a pending tool call that arrived before this transcription
             const pendingToolCall = pendingToolCallsRef.current.shift()
@@ -348,8 +365,9 @@ export function useServerEvents(options: UseServerEventsOptions) {
               }
               onMessage(updatedMessage)
 
-              // Update in Firestore
+              // Update in Firestore - wait for save to complete first
               if (conversationIdRef.current) {
+                const convId = conversationIdRef.current
                 const updates: {
                   modelTranscript: string
                   confidence: string
@@ -361,8 +379,13 @@ export function useServerEvents(options: UseServerEventsOptions) {
                 if (pendingToolCall.args.pronunciation_notes) {
                   updates.pronunciationNotes = pendingToolCall.args.pronunciation_notes
                 }
-                updateMessage(conversationIdRef.current, itemId, updates)
-                  .then(() => console.log('Updated message with pending tool call:', itemId))
+                // Chain update after save completes
+                savePromise
+                  .then(() => updateMessage(convId, itemId, updates))
+                  .then(() => {
+                    console.log('Updated message with pending tool call:', itemId)
+                    pendingSavesRef.current.delete(itemId)
+                  })
                   .catch(err => console.error('Failed to update message with pending tool call:', err))
               }
             } else {
@@ -482,14 +505,26 @@ export function useServerEvents(options: UseServerEventsOptions) {
   }, [saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall, setResponseActive, onMessage, onPartialUser, onPartialAssistant, onError, orderCounterRef, itemOrderRef, conversationIdRef, onCreditsUsed, onAudioDuration, onSessionReady])
 
   const clearPendingQueues = useCallback(() => {
-    // Clear pending transcript timeouts, queues, and pending tool calls
+    // Clear pending transcript timeouts, queues, pending tool calls, and pending saves
     pendingTranscriptsRef.current.forEach(({ timeout }) => {
       clearTimeout(timeout)
     })
     pendingTranscriptsRef.current.clear()
     pendingMessagesQueueRef.current = []
     pendingToolCallsRef.current = []
+    pendingSavesRef.current.clear()
     setPendingToolCallCount(0)
+  }, [])
+
+  // Cleanup on unmount to prevent memory leaks
+  useEffect(() => {
+    const pendingTranscripts = pendingTranscriptsRef.current
+    return () => {
+      // Clear all pending timeouts when component unmounts
+      pendingTranscripts.forEach(({ timeout }) => {
+        clearTimeout(timeout)
+      })
+    }
   }, [])
 
   return {

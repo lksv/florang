@@ -17,6 +17,7 @@ export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef, in
 
   const handlePttMouseUp = useCallback(() => {
     if (!isConnectedRef.current || !dataChannelRef.current) return
+    if (dataChannelRef.current.readyState !== 'open') return
 
     const dataChannel = dataChannelRef.current
 
@@ -36,6 +37,7 @@ export function usePTT({ isConnectedRef, dataChannelRef, textInputFocusedRef, in
 
   const handlePttMouseDown = useCallback(() => {
     if (!isConnectedRef.current || !dataChannelRef.current) return
+    if (dataChannelRef.current.readyState !== 'open') return
 
     const dataChannel = dataChannelRef.current
 

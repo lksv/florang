@@ -162,6 +162,32 @@ export function useWebRTC(options: UseWebRTCOptions) {
     } catch (err) {
       console.error('Connection error:', err)
       onError(err instanceof Error ? err.message : 'Failed to connect')
+
+      // Cleanup any partially initialized resources on error
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach(track => track.stop())
+        mediaStreamRef.current = null
+      }
+      if (peerConnectionRef.current) {
+        try {
+          peerConnectionRef.current.close()
+        } catch {
+          // Ignore close errors
+        }
+        peerConnectionRef.current = null
+      }
+      if (dataChannelRef.current) {
+        try {
+          dataChannelRef.current.close()
+        } catch {
+          // Ignore close errors
+        }
+        dataChannelRef.current = null
+      }
+      if (audioElementRef.current) {
+        audioElementRef.current.srcObject = null
+        audioElementRef.current = null
+      }
     } finally {
       setIsConnecting(false)
     }

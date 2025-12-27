@@ -41,6 +41,10 @@ export interface UseServerEventsOptions {
   }, itemId?: string) => void
   onAudioDuration?: (seconds: number, itemId: string) => void
   onSessionReady?: () => void
+  // Audio capture callbacks
+  onAssistantAudioStart?: (messageId: string) => void
+  onAssistantAudioEnd?: () => void
+  onResponseDone?: () => void
 }
 
 export function useServerEvents(options: UseServerEventsOptions) {
@@ -63,6 +67,9 @@ export function useServerEvents(options: UseServerEventsOptions) {
     onCreditsUsed,
     onAudioDuration,
     onSessionReady,
+    onAssistantAudioStart,
+    onAssistantAudioEnd,
+    onResponseDone,
   } = options
 
   const [pendingToolCallCount, setPendingToolCallCount] = useState(0)
@@ -81,6 +88,8 @@ export function useServerEvents(options: UseServerEventsOptions) {
     }
   }>>([])
   const lastAssistantItemIdRef = useRef<string | null>(null)  // Track last assistant message for credits
+  const responseAudioCaptureIdRef = useRef<string | null>(null)  // Track first message ID of response for audio capture
+  const isCapturingAudioRef = useRef<boolean>(false)  // Track if we're currently capturing audio
   // Track pending message saves to avoid race conditions with updateMessage
   const pendingSavesRef = useRef<Map<string, Promise<void>>>(new Map())
 
@@ -410,6 +419,14 @@ export function useServerEvents(options: UseServerEventsOptions) {
         case 'response.audio_transcript.delta':
           setResponseActive(true) // Mark response as active
           onPartialAssistant(data.delta || '')
+
+          // Start audio capture on first transcript delta of the response
+          // Use transcript delta (not audio delta) because item_id matches message IDs
+          if (data.item_id && !isCapturingAudioRef.current) {
+            isCapturingAudioRef.current = true
+            responseAudioCaptureIdRef.current = data.item_id
+            onAssistantAudioStart?.(data.item_id)
+          }
           break
 
         case 'response.audio_transcript.done':
@@ -446,11 +463,28 @@ export function useServerEvents(options: UseServerEventsOptions) {
 
             // Track this message ID for credit association when response.done fires
             lastAssistantItemIdRef.current = itemId
+            // Note: Audio capture continues until response.done to capture full multi-sentence responses
           }
           break
 
         case 'response.done':
           setResponseActive(false) // Mark response complete
+
+          // Calculate delay based on audio tokens - audio plays asynchronously
+          // after data is received. ~20 audio tokens ≈ 1 second of audio.
+          if (isCapturingAudioRef.current) {
+            const audioTokens = data.response?.usage?.output_token_details?.audio_tokens || 0
+            // Calculate audio duration in ms: (tokens / 20) * 1000 + 1500ms buffer
+            const audioDurationMs = Math.max(2000, (audioTokens / 20) * 1000 + 1500)
+            console.log(`Audio tokens: ${audioTokens}, waiting ${audioDurationMs}ms for audio to finish`)
+
+            isCapturingAudioRef.current = false
+            responseAudioCaptureIdRef.current = null
+            setTimeout(() => {
+              onAssistantAudioEnd?.()
+            }, audioDurationMs)
+          }
+
           if (data.response?.status === 'failed') {
             console.error('Response failed:', data.response?.status_details)
             onError(`Response failed: ${JSON.stringify(data.response?.status_details)}`)
@@ -470,6 +504,8 @@ export function useServerEvents(options: UseServerEventsOptions) {
               cachedTokens: data.response.usage.input_token_details?.cached_tokens || 0,
             }, itemId)
           }
+          // Notify for clarification instruction restoration
+          onResponseDone?.()
           break
 
         case 'conversation.item.input_audio_transcription.failed':
@@ -502,7 +538,7 @@ export function useServerEvents(options: UseServerEventsOptions) {
     } catch (e) {
       console.error('Failed to parse server event:', e)
     }
-  }, [saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall, setResponseActive, onMessage, onPartialUser, onPartialAssistant, onError, orderCounterRef, itemOrderRef, conversationIdRef, onCreditsUsed, onAudioDuration, onSessionReady])
+  }, [saveMessage, saveDetectedVocabulary, handleReviewedVocabulary, handleFunctionCall, setResponseActive, onMessage, onPartialUser, onPartialAssistant, onError, orderCounterRef, itemOrderRef, conversationIdRef, onCreditsUsed, onAudioDuration, onSessionReady, onAssistantAudioStart, onAssistantAudioEnd, onResponseDone])
 
   const clearPendingQueues = useCallback(() => {
     // Clear pending transcript timeouts, queues, pending tool calls, and pending saves
@@ -514,6 +550,9 @@ export function useServerEvents(options: UseServerEventsOptions) {
     pendingToolCallsRef.current = []
     pendingSavesRef.current.clear()
     setPendingToolCallCount(0)
+    // Reset audio capture state
+    isCapturingAudioRef.current = false
+    responseAudioCaptureIdRef.current = null
   }, [])
 
   // Cleanup on unmount to prevent memory leaks

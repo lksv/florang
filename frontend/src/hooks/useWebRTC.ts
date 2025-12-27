@@ -18,6 +18,9 @@ export interface UseWebRTCOptions {
   onDisconnected: () => void
   onError: (error: string) => void
   startConversation: (topic: string, difficulty: string, voice: string) => Promise<string>
+  // Audio capture callbacks
+  onRemoteStream?: (stream: MediaStream) => void
+  onSessionConfig?: (config: { instructions: string }) => void
 }
 
 export function useWebRTC(options: UseWebRTCOptions) {
@@ -34,6 +37,8 @@ export function useWebRTC(options: UseWebRTCOptions) {
     onDisconnected,
     onError,
     startConversation,
+    onRemoteStream,
+    onSessionConfig,
   } = options
 
   const [isConnected, setIsConnected] = useState(false)
@@ -83,6 +88,9 @@ export function useWebRTC(options: UseWebRTCOptions) {
         vocabularyReview as unknown as VocabularyItem[]
       )
 
+      // Store original instructions for clarification feature
+      onSessionConfig?.({ instructions: session_config.instructions })
+
       const pc = new RTCPeerConnection()
       peerConnectionRef.current = pc
 
@@ -92,6 +100,8 @@ export function useWebRTC(options: UseWebRTCOptions) {
 
       pc.ontrack = (event) => {
         audioEl.srcObject = event.streams[0]
+        // Expose remote stream for audio capture
+        onRemoteStream?.(event.streams[0])
       }
 
       // Get media stream with echo cancellation enabled
@@ -191,7 +201,7 @@ export function useWebRTC(options: UseWebRTCOptions) {
     } finally {
       setIsConnecting(false)
     }
-  }, [userId, userToken, topic, inputMode, vocabReviewItemsRef, onServerEvent, onConnected, onError, startConversation])
+  }, [userId, userToken, topic, inputMode, vocabReviewItemsRef, onServerEvent, onConnected, onError, startConversation, onRemoteStream, onSessionConfig])
 
   const disconnect = useCallback(async () => {
     // Close data channel

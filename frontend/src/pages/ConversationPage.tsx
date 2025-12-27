@@ -7,6 +7,8 @@ import { useConversation, type Message } from '../hooks/useConversation'
 import { usePTT } from '../hooks/usePTT'
 import { useServerEvents } from '../hooks/useServerEvents'
 import { useWebRTC } from '../hooks/useWebRTC'
+import { useAudioCapture } from '../hooks/useAudioCapture'
+import { useClarification } from '../hooks/useClarification'
 import { AppHeader } from '../components/AppHeader'
 import { MessageList } from '../components/tutor/MessageList'
 import { SetupPanel, type Topic } from '../components/tutor/SetupPanel'
@@ -42,6 +44,15 @@ export default function ConversationPage() {
   const vocabReviewItemsRef = useRef<VocabularyItem[]>([])
   const isConnectedRef = useRef<boolean>(false)
   const textInputFocusedRef = useRef<boolean>(false)
+  const remoteStreamRef = useRef<MediaStream | null>(null)
+
+  // Audio capture hook for play button
+  const audioCapture = useAudioCapture({ maxStoredMessages: 5 })
+
+  // Clarification hook for help button
+  const clarification = useClarification({
+    dataChannelRef,
+  })
 
   // Custom hooks
   const conversation = useConversation({
@@ -159,6 +170,19 @@ export default function ConversationPage() {
         dc.send(JSON.stringify({ type: 'response.create' }))
       }
     }, []),
+    // Audio capture callbacks for play button - record from WebRTC stream
+    onAssistantAudioStart: useCallback((messageId: string) => {
+      if (remoteStreamRef.current) {
+        audioCapture.startCapture(remoteStreamRef.current, messageId)
+      }
+    }, [audioCapture]),
+    onAssistantAudioEnd: useCallback(() => {
+      audioCapture.stopCapture()
+    }, [audioCapture]),
+    // Clarification instruction restoration
+    onResponseDone: useCallback(() => {
+      clarification.onResponseComplete()
+    }, [clarification]),
   })
 
   // WebRTC hook
@@ -180,6 +204,8 @@ export default function ConversationPage() {
     },
     onDisconnected: () => {
       isConnectedRef.current = false
+      remoteStreamRef.current = null
+      audioCapture.cleanupAll()
       conversation.endCurrentConversation('completed')
         .then(() => {
           serverEvents.clearPendingQueues()
@@ -198,6 +224,13 @@ export default function ConversationPage() {
     },
     onError: setError,
     startConversation: conversation.startConversation,
+    // Store remote stream for audio capture
+    onRemoteStream: useCallback((stream: MediaStream) => {
+      remoteStreamRef.current = stream
+    }, []),
+    onSessionConfig: useCallback((config: { instructions: string }) => {
+      clarification.updateOriginalInstructions(config.instructions)
+    }, [clarification]),
   })
 
   // Update refs when webrtc changes
@@ -288,7 +321,6 @@ export default function ConversationPage() {
         disconnectRef.current()
       }
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Redirect if no topicId
@@ -330,6 +362,10 @@ export default function ConversationPage() {
               currentUserText={currentUserText}
               currentAssistantText={currentAssistantText}
               pendingToolCallCount={serverEvents.pendingToolCallCount}
+              onPlayAudio={audioCapture.playAudio}
+              hasAudio={audioCapture.hasAudio}
+              onRequestClarification={clarification.requestClarification}
+              clarificationPending={clarification.isPending}
             />
             <TalkDock
               isConnected={webrtc.isConnected}

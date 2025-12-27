@@ -1,12 +1,44 @@
+import { useState } from 'react'
 import type { Message } from '../../hooks/useConversation'
 
 export interface TranscriptItemProps {
   message: Message
   isPartial?: boolean
   isPendingTranscript?: boolean
+  // Audio replay props
+  showPlayButton?: boolean
+  onPlayAudio?: (messageId: string) => Promise<void>
+  // Clarification props
+  showHelpButton?: boolean
+  onRequestClarification?: (messageId: string, messageText: string) => void
 }
 
-export function TranscriptItem({ message, isPartial, isPendingTranscript }: TranscriptItemProps) {
+export function TranscriptItem({
+  message,
+  isPartial,
+  isPendingTranscript,
+  showPlayButton,
+  onPlayAudio,
+  showHelpButton,
+  onRequestClarification,
+}: TranscriptItemProps) {
+  const [isPlaying, setIsPlaying] = useState(false)
+
+  const handlePlayClick = async () => {
+    if (!onPlayAudio || isPlaying) return
+    setIsPlaying(true)
+    try {
+      await onPlayAudio(message.id)
+    } finally {
+      setIsPlaying(false)
+    }
+  }
+
+  const handleHelpClick = () => {
+    if (!onRequestClarification) return
+    onRequestClarification(message.id, message.text)
+  }
+
   const getClassName = () => {
     const classes = ['message', message.role]
     if (isPartial) classes.push('partial')
@@ -23,7 +55,32 @@ export function TranscriptItem({ message, isPartial, isPendingTranscript }: Tran
 
   return (
     <div className={getClassName()}>
-      <div className="message-header">{getHeader()}</div>
+      <div className="message-header-row">
+        <div className="message-header">{getHeader()}</div>
+        {(showPlayButton || showHelpButton) && (
+          <div className="message-actions">
+            {showPlayButton && (
+              <button
+                className={`action-button play-button ${isPlaying ? 'playing' : ''}`}
+                onClick={handlePlayClick}
+                disabled={isPlaying}
+                title="Replay audio"
+              >
+                {isPlaying ? '⏳' : '▶'}
+              </button>
+            )}
+            {showHelpButton && (
+              <button
+                className="action-button help-button"
+                onClick={handleHelpClick}
+                title="Help me understand"
+              >
+                ?
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {isPendingTranscript ? (
         <div className="message-text pending-text">

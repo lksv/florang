@@ -156,17 +156,19 @@ describe('useServerEvents', () => {
       expect(saveMessage).toHaveBeenCalled()
     })
 
-    it('handles response.audio_transcript.delta event', () => {
+    it('handles response.audio_transcript.delta event and starts audio capture', () => {
       const onPartialAssistant = vi.fn()
       const setResponseActive = vi.fn()
+      const onAssistantAudioStart = vi.fn()
       const { result } = renderHook(() =>
-        useServerEvents(createMockOptions({ onPartialAssistant, setResponseActive }))
+        useServerEvents(createMockOptions({ onPartialAssistant, setResponseActive, onAssistantAudioStart }))
       )
 
       act(() => {
         result.current.handleServerEvent({
           data: JSON.stringify({
             type: 'response.audio_transcript.delta',
+            item_id: 'item-123',
             delta: 'I am',
           }),
         } as MessageEvent)
@@ -174,6 +176,7 @@ describe('useServerEvents', () => {
 
       expect(setResponseActive).toHaveBeenCalledWith(true)
       expect(onPartialAssistant).toHaveBeenCalledWith('I am')
+      expect(onAssistantAudioStart).toHaveBeenCalledWith('item-123')
     })
 
     it('handles response.audio_transcript.done event', () => {
